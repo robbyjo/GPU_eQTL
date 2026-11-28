@@ -11,9 +11,6 @@ import gov.nih.gpu.GpuBackend;
 import gov.nih.gpu.GpuDevice;
 import gov.nih.gpu.GpuException;
 
-import jcuda.jcublas.JCublas2;
-import jcuda.driver.JCudaDriver;
-import jcuda.nvrtc.JNvrtc;
 import jcuda.runtime.JCuda;
 import jcuda.runtime.cudaDeviceProp;
 
@@ -39,12 +36,7 @@ public final class CudaGpuBackend implements GpuBackend {
 	public List<GpuDevice> discoverGpuDevices() {
 		try {
 			// Native initialization must be inside the discovery failure boundary.
-			JCuda.setExceptionsEnabled(true);
-			JCublas2.setExceptionsEnabled(true);
-			JCudaDriver.setExceptionsEnabled(true);
-			JNvrtc.setExceptionsEnabled(true);
-			JCuda.initialize();
-			JCublas2.initialize();
+			CudaNativeInitialization.initialize();
 			int[] count = new int[1];
 			JCuda.cudaGetDeviceCount(count);
 			if (count[0] == 0) {
