@@ -105,6 +105,8 @@ For the NVIDIA CUDA backend on Windows or Linux x86-64, use **[NVIDIA CUDA Toolk
 
 A CUDA 13-capable **driver** can run this CUDA 12 application, but installing **Toolkit 13 alone** does not supply its CUDA 12 libraries. Toolkit 12.6 can coexist with a newer toolkit; no driver downgrade is needed. The CUDA version displayed by `nvidia-smi` describes driver capability, not which toolkit libraries Java can load. CPU and OpenCL users do not need the CUDA Toolkit.
 
+CUDA startup initializes all bindings used by the backend in a unique directory below `java.io.tmpdir`. This prevents simultaneous JVMs from loading partially extracted JCuda libraries from a shared temporary directory. The backend serializes its own initialization, restores the original temporary-directory property even on failure, and keeps mapped libraries until JVM exit. It does not remove existing shared native-library caches. The system CUDA runtime requirements above still apply.
+
 ### Optional oneMKL platform builds
 
 The ordinary build remains the portable OpenBLAS distribution. Separate profiles create oneMKL-enabled jars for x64 Windows or Linux without modifying that default artifact:
