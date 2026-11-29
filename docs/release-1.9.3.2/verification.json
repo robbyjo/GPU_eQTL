@@ -144,7 +144,12 @@
         "x86_64_verified": true
       }
     ],
-    "gate_native_threads": 4
+    "gate_native_threads": 4,
+    "maven_test_jdk": {
+      "version": "21.0.4",
+      "vendor": "Eclipse Adoptium",
+      "compilation_target": 17
+    }
   },
   "packaged_tests": {
     "tests": 183,
@@ -658,7 +663,7 @@
   },
   "hardware": {
     "os": "Windows",
-    "jdk": "25 targeting Java17",
+    "jdk": "Maven/review gates: Eclipse Adoptium21.0.4 targeting17; packaged-JAR tests and probes: Oracle25",
     "gpu": "NVIDIA GeForce RTX 2080",
     "driver": "621.14",
     "cuda_runtime": "12.6",
@@ -669,7 +674,9 @@
       "OpenCL"
     ],
     "nvrtc_exact_pattern_scalar_tests_ran": true,
-    "official_jar_linux_gpu_tested": false
+    "official_jar_linux_gpu_tested": false,
+    "maven_test_jdk": "21.0.4",
+    "packaged_test_jdk": "25"
   },
   "release": {
     "id": 461964623,
@@ -758,5 +765,23 @@
     "Writer retains one encoded row plus1MiB output buffer; existing reader/input blocks, model/null/per-mask cache memory and worker core budgets still apply.",
     "Existing per-column defensive header copies make very-wide cache reads expensive; both official JARs completed the 140000-column cross-read checks. This writer benchmark does not measure reader throughput.",
     "Optional oneMKL and configured external bcftools fixture unavailable; native synthetic BCF and constrained-heap recovery tests ran."
-  ]
+  ],
+  "runtime_reporting_correction": {
+    "corrected_utc": "2026-11-29T06:18:21.201479+00:00",
+    "metadata_only": true,
+    "artifact_tag_checksums_and_test_outcomes_unchanged": true,
+    "maven_gate_jdk": {
+      "version": "21.0.4",
+      "vendor": "Eclipse Adoptium",
+      "evidence": "Retained Surefire XML java.version/java.vendor",
+      "evidence_sha256": "711145d824961e4a6de09b76fdd7a170b892a3fff2baf2e6146b27e43dd411ee"
+    },
+    "packaged_test_jdk": {
+      "version": "25",
+      "vendor": "Oracle Corporation",
+      "evidence": "Retained packaged JUnit XML java.version/java.vendor",
+      "evidence_sha256": "2a3625c018614ec1075f2b7121b2bad4c7b79d614acf73259b13b53f998a79b8"
+    },
+    "manifest_java_field": "Reports PATH Java25 used for backend-information smoke; Maven used JAVA_HOME21.0.4. Compilation target remains17."
+  }
 }

@@ -138,7 +138,12 @@
         "x86_64_verified": true
       }
     ],
-    "gate_native_threads": 4
+    "gate_native_threads": 4,
+    "maven_test_jdk": {
+      "version": "21.0.4",
+      "vendor": "Eclipse Adoptium",
+      "compilation_target": 17
+    }
   },
   "packaged_tests": {
     "tests": 157,
@@ -875,7 +880,7 @@
   },
   "hardware": {
     "os": "Windows",
-    "jdk": "25 targeting Java17",
+    "jdk": "Maven/review gates: Eclipse Adoptium21.0.4 targeting17; packaged-JAR tests and probes: Oracle25",
     "gpu": "NVIDIA GeForce RTX 2080",
     "driver": "621.14",
     "cuda_runtime": "12.6",
@@ -885,7 +890,9 @@
       "CUDA",
       "OpenCL"
     ],
-    "official_jar_linux_gpu_tested": false
+    "official_jar_linux_gpu_tested": false,
+    "maven_test_jdk": "21.0.4",
+    "packaged_test_jdk": "25"
   },
   "release": {
     "id": 457692760,
@@ -975,5 +982,23 @@
     "SKAT-O rho-dependent eigenproblems still need quadratic rank workspace; worker caps are admission limits, not total memory estimates. Budget native BLAS plus result workers across JVMs.",
     "No fresh official-artifact Linux/macOS/other-vendor/concurrent multi-GPU execution is claimed.",
     "Optional oneMKL and configured external bcftools fixture unavailable; synthetic native BCF and constrained-heap tests ran."
-  ]
+  ],
+  "runtime_reporting_correction": {
+    "corrected_utc": "2026-11-29T06:18:21.201479+00:00",
+    "metadata_only": true,
+    "artifact_tag_checksums_and_test_outcomes_unchanged": true,
+    "maven_gate_jdk": {
+      "version": "21.0.4",
+      "vendor": "Eclipse Adoptium",
+      "evidence": "Retained Surefire XML java.version/java.vendor",
+      "evidence_sha256": "f9974b7b28092815ad93833590e3e8b5c7c5975d90eeb2de0e5891bfde2e98b5"
+    },
+    "packaged_test_jdk": {
+      "version": "25",
+      "vendor": "Oracle Corporation",
+      "evidence": "Retained packaged JUnit XML java.version/java.vendor",
+      "evidence_sha256": "3b4c1876b0e66ca1045ff8c5231517d8ac37437629d50b53abfb99262a7b8ade"
+    },
+    "manifest_java_field": "Reports PATH Java25 used for backend-information smoke; Maven used JAVA_HOME21.0.4. Compilation target remains17."
+  }
 }
