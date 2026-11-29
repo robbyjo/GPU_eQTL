@@ -29,7 +29,10 @@ class QCheckpointArchiveTest {
     @Test void interruptedPruneResumesWithoutRewritingArchive(@TempDir Path root) throws Exception {
         Path dir=root.resolve("cp");var cp=QAnalysisCheckpoint.open(dir,"sig",2,false,true);cp.writeBlock(0,w->w.write("one"));cp.writeBlock(1,w->w.write("two"));cp.compactCompleted();
         byte[] archive=Files.readAllBytes(dir.resolve("parts.zip"));Files.writeString(dir.resolve("block-00000000.part"),"one");
-        var resumed=QAnalysisCheckpoint.open(dir,"sig",2,true,true);resumed.compactCompleted();
+        var resumed=QAnalysisCheckpoint.open(dir,"sig",2,true,true);
+        resumed.assemble(root.resolve("matching.csv"),"header");
+        assertEquals("header"+System.lineSeparator()+"onetwo",Files.readString(root.resolve("matching.csv")));
+        resumed.compactCompleted();
         assertFalse(Files.exists(dir.resolve("block-00000000.part")));assertArrayEquals(archive,Files.readAllBytes(dir.resolve("parts.zip")));
         resumed.removeCompleted();assertFalse(Files.exists(dir));
     }
@@ -37,6 +40,19 @@ class QCheckpointArchiveTest {
         Path dir=root.resolve("cp");var cp=QAnalysisCheckpoint.open(dir,"sig",1,false,true);cp.writeBlock(0,w->w.write("good"));cp.compactCompleted();
         Files.writeString(dir.resolve("block-00000000.part"),"conflict");assertThrows(IOException.class,cp::compactCompleted);
         assertEquals("conflict",Files.readString(dir.resolve("block-00000000.part")));assertTrue(Files.exists(dir.resolve("parts.zip")));
+    }
+    @Test void assemblyRejectsConflictingLooseCopyWithoutReplacingPublishedOutput(@TempDir Path root) throws Exception {
+        Path dir=root.resolve("cp"),output=root.resolve("published.csv");
+        var cp=QAnalysisCheckpoint.open(dir,"sig",2,false,true);
+        cp.writeBlock(0,w->w.write("one\n"));cp.writeBlock(1,w->w.write("two\n"));cp.compactCompleted();
+        byte[] archive=Files.readAllBytes(dir.resolve("parts.zip"));
+        Files.writeString(output,"previous published output\n");
+        byte[] published=Files.readAllBytes(output);
+        Files.writeString(dir.resolve("block-00000001.part"),"conflicting evidence\n");
+        assertThrows(IOException.class,()->cp.assemble(output,"header"));
+        assertArrayEquals(published,Files.readAllBytes(output));
+        assertEquals("conflicting evidence\n",Files.readString(dir.resolve("block-00000001.part")));
+        assertArrayEquals(archive,Files.readAllBytes(dir.resolve("parts.zip")));
     }
     @Test void corruptedArchiveFailsBeforeAnyLooseFileIsDeleted(@TempDir Path root) throws Exception {
         Path dir=root.resolve("cp");var cp=QAnalysisCheckpoint.open(dir,"sig",1,false,true);cp.writeBlock(0,w->w.write("good"));cp.compactCompleted();

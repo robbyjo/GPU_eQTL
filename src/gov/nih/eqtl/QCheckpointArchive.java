@@ -50,6 +50,17 @@ final class QCheckpointArchive {
             throw new IOException("Packed checkpoint changed while open: " + path);
     }
 
+    void verifyLoosePart(Path directory, int block) throws IOException {
+        Path part = directory.resolve(partName(block));
+        if (Files.exists(part, LinkOption.NOFOLLOW_LINKS)) {
+            requireRegular(part);
+            try (InputStream in = Files.newInputStream(part)) {
+                if (!hashes.get(block).equals(hash(in, null)))
+                    throw new IOException("Loose and packed checkpoint parts disagree: " + block);
+            }
+        }
+    }
+
     static QCheckpointArchive compact(Path directory, String signature, int count) throws IOException {
         QCheckpointArchive archive = openIfPresent(directory, signature, count);
         if (archive == null) {
@@ -68,16 +79,7 @@ final class QCheckpointArchive {
         }
         // An interrupted prune may leave an archive and some loose parts. Verify every
         // remaining source before deleting any of them; never discard conflicting evidence.
-        for (int block = 0; block < count; block++) {
-            Path part = directory.resolve(partName(block));
-            if (Files.exists(part, LinkOption.NOFOLLOW_LINKS)) {
-                requireRegular(part);
-                try (InputStream in = Files.newInputStream(part)) {
-                    if (!archive.hashes.get(block).equals(hash(in, null)))
-                        throw new IOException("Loose and packed checkpoint parts disagree: " + block);
-                }
-            }
-        }
+        for (int block = 0; block < count; block++) archive.verifyLoosePart(directory, block);
         for (int block = 0; block < count; block++) Files.deleteIfExists(directory.resolve(partName(block)));
         cleanStaging(directory);
         return archive;

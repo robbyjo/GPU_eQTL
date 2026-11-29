@@ -149,9 +149,12 @@ public final class QAnalysisCheckpoint {
 
     InputStream openPart(int block) throws IOException {
         validateBlock(block);
+        if (archive != null) {
+            archive.verifyLoosePart(directory, block);
+            return archive.openPart(block);
+        }
         if (Files.isSymbolicLink(part(block))) throw new IOException("Checkpoint part must not be a symbolic link");
         if (Files.isRegularFile(part(block))) return Files.newInputStream(part(block));
-        if (archive != null) return archive.openPart(block);
         throw new IOException("Checkpoint part is missing: " + block);
     }
 
