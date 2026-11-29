@@ -478,8 +478,10 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
         boolean complete = false;
         long written = 0;
         try (DataOutputStream output = new DataOutputStream(new BufferedOutputStream(
-                Files.newOutputStream(temporary)));
+                Files.newOutputStream(temporary), 1 << 20));
              BlockReader reader = source.open(selected)) {
+            byte[] numericBytes = new byte[Math.multiplyExact(selected.length, Double.BYTES)];
+            ByteBuffer numeric = ByteBuffer.wrap(numericBytes);
             output.writeInt(MAGIC);
             output.writeInt(VERSION);
             writeString(output, signature);
@@ -498,11 +500,13 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
                     checksum.update(id);
                     if (block.values()[row].length != selected.length)
                         throw new IOException("Source sample count changed while building aligned raw cache");
-                    for (double value : block.values()[row]) {
-                        long bits = Double.doubleToLongBits(value);
-                        output.writeLong(bits);
-                        update(checksum, bits);
-                    }
+                    // Keep the version-1 big-endian/canonical-NaN bytes exactly,
+                    // but let CRC32 process a whole row instead of eight calls per value.
+                    numeric.clear();
+                    for (double value : block.values()[row])
+                        numeric.putLong(Double.doubleToLongBits(value));
+                    output.write(numericBytes);
+                    checksum.update(numericBytes);
                     output.writeInt((int) checksum.getValue());
                     written++;
                 }

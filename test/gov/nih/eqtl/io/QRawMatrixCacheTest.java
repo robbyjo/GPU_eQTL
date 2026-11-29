@@ -8,17 +8,116 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Set;
+import java.util.zip.CRC32;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class QRawMatrixCacheTest {
     @TempDir Path temporaryDirectory;
+
+    @Test
+    void bulkWritesMatchLegacyBytesAcrossBlocksAndFloatingPointEdgeCases() throws Exception {
+        String[] samples = {"S0", "S1", "S2", "S3"};
+        String[] ids = {"variant-\u03b1", "variant-\u0000", "variant-long-REF-ALT"};
+        double[][] values = {{0.0, -0.0, 1.5, Double.longBitsToDouble(0x7ff8000000000042L)},
+            {Double.MAX_VALUE, -Double.MAX_VALUE, Double.MIN_VALUE, -Double.MIN_VALUE},
+            {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Math.PI, -.25}};
+        int[] aligned = {3, 0, 1, 2};
+        var source = matrixSource(samples, ids, values);
+        byte[] expected = legacyBytes("legacy-compatible", samples, ids, values, aligned);
+        for (int block : new int[] {1, 2, 10}) {
+            try (var cache = QRawMatrixCache.openOrBuild(temporaryDirectory.resolve("edge-" + block),
+                    "legacy-compatible", source, aligned, block, false)) {
+                assertArrayEquals(expected, Files.readAllBytes(cache.path()));
+                try (var reader = cache.open(null)) {
+                    var actual = reader.readBlock(10);
+                    assertArrayEquals(ids, actual.rowIds());
+                    for (int row = 0; row < values.length; row++)
+                        for (int col = 0; col < aligned.length; col++)
+                            assertEquals(Double.doubleToLongBits(values[row][aligned[col]]),
+                                Double.doubleToLongBits(actual.values()[row][col]));
+                }
+            }
+        }
+    }
+
+    @Test
+    void wideRowsPreserveLegacyBytesAcrossTheOutputBufferBoundary() throws Exception {
+        int rows = 20, columns = 9000;
+        String[] samples = new String[columns], ids = new String[rows];
+        double[][] values = new double[rows][columns];
+        for (int col = 0; col < columns; col++) samples[col] = "sample-" + col;
+        for (int row = 0; row < rows; row++) {
+            ids[row] = "variant-" + row;
+            for (int col = 0; col < columns; col++) values[row][col] = (row * 17 + col * 31) / 1024.0;
+        }
+        int[] aligned = java.util.stream.IntStream.range(0, columns).map(c -> columns - c - 1).toArray();
+        var source = matrixSource(samples, ids, values);
+        try (var cache = QRawMatrixCache.openOrBuild(temporaryDirectory.resolve("wide"),
+                "wide-compatible", source, aligned, 7, false)) {
+            assertArrayEquals(legacyBytes("wide-compatible", samples, ids, values, aligned),
+                Files.readAllBytes(cache.path()));
+        }
+    }
+
+    private QMatrixRowSource matrixSource(String[] samples, String[] ids, double[][] values) {
+        return new QMatrixRowSource() {
+            public Metadata metadata() { return new Metadata(temporaryDirectory.resolve("synthetic.csv"),
+                ids.length, samples.length, samples, "synthetic-test"); }
+            public BlockReader open(int[] columns) {
+                return new BlockReader() {
+                    int next;
+                    public Block readBlock(int maximumRows) {
+                        if (next == ids.length) return null;
+                        int start = next, count = Math.min(maximumRows, ids.length - next);
+                        double[][] selected = new double[count][columns.length];
+                        for (int row = 0; row < count; row++)
+                            for (int col = 0; col < columns.length; col++)
+                                selected[row][col] = values[start + row][columns[col]];
+                        next += count;
+                        return new Block(start, Arrays.copyOfRange(ids, start, next), selected);
+                    }
+                    public void close() { }
+                };
+            }
+        };
+    }
+
+    /** Independent version-1 reference: original scalar writes and byte-at-a-time CRC. */
+    private static byte[] legacyBytes(String signature, String[] samples, String[] ids,
+            double[][] values, int[] aligned) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var output = new DataOutputStream(bytes)) {
+            output.writeInt(0x51524157); output.writeInt(1); writeLegacyString(output, signature);
+            output.writeLong(ids.length); output.writeInt(aligned.length);
+            for (int col : aligned) writeLegacyString(output, samples[col]);
+            for (int row = 0; row < ids.length; row++) {
+                byte[] id = ids[row].getBytes(StandardCharsets.UTF_8);
+                output.writeInt(id.length); output.write(id);
+                CRC32 crc = new CRC32(); crc.update(id);
+                for (int col : aligned) {
+                    long bits = Double.doubleToLongBits(values[row][col]); output.writeLong(bits);
+                    for (int shift = 56; shift >= 0; shift -= 8) crc.update((int) (bits >>> shift) & 0xff);
+                }
+                output.writeInt((int) crc.getValue());
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private static void writeLegacyString(DataOutputStream output, String value) throws IOException {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8); output.writeInt(bytes.length); output.write(bytes);
+    }
 
     @Test
     void preservesAlignedOrderSupportsSubsetsAndDetectsRowCorruption() throws Exception {
