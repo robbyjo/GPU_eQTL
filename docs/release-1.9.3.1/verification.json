@@ -138,7 +138,12 @@
         "x86_64_verified": true
       }
     ],
-    "gate_native_threads": 4
+    "gate_native_threads": 4,
+    "maven_test_jdk": {
+      "version": "21.0.4",
+      "vendor": "Eclipse Adoptium",
+      "compilation_target": 17
+    }
   },
   "packaged_tests": {
     "tests": 181,
@@ -578,7 +583,7 @@
   },
   "hardware": {
     "os": "Windows",
-    "jdk": "25 targeting Java17",
+    "jdk": "Maven/review gates: Eclipse Adoptium21.0.4 targeting17; packaged-JAR tests and probes: Oracle25",
     "gpu": "NVIDIA GeForce RTX 2080",
     "driver": "621.14",
     "cuda_runtime": "12.6",
@@ -589,7 +594,9 @@
       "OpenCL"
     ],
     "nvrtc_exact_pattern_scalar_tests_ran": true,
-    "official_jar_linux_gpu_tested": false
+    "official_jar_linux_gpu_tested": false,
+    "maven_test_jdk": "21.0.4",
+    "packaged_test_jdk": "25"
   },
   "release": {
     "id": 461953274,
@@ -677,5 +684,23 @@
     "Private directories do not change system CUDA runtime requirements. Exit cleanup is best effort, especially for mapped Windows DLLs; shared caches are not deleted.",
     "Optional oneMKL and configured external bcftools fixture were unavailable; synthetic native BCF tests ran.",
     "Existing CPU/worker core budgets, quadratic SKAT-O workspace and per-mask cache/null memory limits remain."
-  ]
+  ],
+  "runtime_reporting_correction": {
+    "corrected_utc": "2026-11-29T06:18:21.201479+00:00",
+    "metadata_only": true,
+    "artifact_tag_checksums_and_test_outcomes_unchanged": true,
+    "maven_gate_jdk": {
+      "version": "21.0.4",
+      "vendor": "Eclipse Adoptium",
+      "evidence": "Retained Surefire XML java.version/java.vendor",
+      "evidence_sha256": "dda787f966e60549b9af3ab1e2d38e3a29f791efcb3aadfc265c66632e657955"
+    },
+    "packaged_test_jdk": {
+      "version": "25",
+      "vendor": "Oracle Corporation",
+      "evidence": "Retained packaged JUnit XML java.version/java.vendor",
+      "evidence_sha256": "9d5bf101a0dd8bccb4d4656d507fb7e3c6a6b363f819a1c41ee4b4062de1255e"
+    },
+    "manifest_java_field": "Reports PATH Java25 used for backend-information smoke; Maven used JAVA_HOME21.0.4. Compilation target remains17."
+  }
 }

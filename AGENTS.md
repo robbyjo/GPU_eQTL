@@ -9,6 +9,7 @@ This is a Java application for GPU-accelerated eQTL and related QTL analyses. Th
 ## Supported build
 
 - Use Java 17 or newer. Java 17 is the compilation target.
+- Record the actual Maven test JDK from Surefire XML and packaged/probe runtimes separately. `java -version` on PATH can differ from the `JAVA_HOME` used by Maven.
 - Use the checked-in Maven wrapper: `./mvnw test` on POSIX systems or `.\mvnw.cmd test` on Windows.
 - In Eclipse, use Maven Integration for Eclipse (m2e), import as an Existing Maven Project, and run Maven → Update Project after pom.xml changes.
 - Build the runnable jar with `./mvnw clean package` or `.\mvnw.cmd clean package`.
