@@ -2,6 +2,11 @@
 
 For release summaries and upgrade instructions, see the website [Updates page](https://robbyjo.github.io/GPU_eQTL/updates.html).
 
+## [1.9.3.1](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.1) — 2026-11-28
+
+- Prevent concurrent CUDA cold starts from sharing partially extracted JCuda JNI libraries. Initialize the backend bindings once under a lock in a private extraction directory and restore the original temporary-directory property on success or failure.
+- Preserve v1.9.3 kernels, precision, models, filters and checkpoint/cache identities. Existing v1.9.3 state remains compatible; earlier upgrade requirements still apply when skipping versions.
+
 ## [1.9.3](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3) — 2026-11-25
 
 - Accelerate window SKAT eigendecomposition with native CPU LAPACK values-only mode, retaining eigenvectors for SKAT-O and the portable FP64 reference. Preserve full score covariance, PSD/rank checks and the selected pedigree spectral REML null.
