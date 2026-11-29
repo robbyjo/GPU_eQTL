@@ -49,9 +49,9 @@ final class QPooledResultCheckpoint implements AutoCloseable {
     }
     boolean isComplete(int block)throws IOException {
         requireBlock(block);byte[] expected=record(block);boolean empty=true;for(byte b:expected)empty&=b==0;
-        if(empty)return false;
+        if(empty){if(parts.isPacked())throw new IOException("Packed pooled checkpoint digest record is missing: "+block);return false;}
         if(!parts.isComplete(block))throw new IOException("Committed pooled checkpoint part is missing: "+block);
-        if(!MessageDigest.isEqual(expected,digest(block,part(block))))throw new IOException("Pooled checkpoint part checksum mismatch: "+block);
+        if(!MessageDigest.isEqual(expected,digest(block,parts.openPart(block))))throw new IOException("Pooled checkpoint part checksum mismatch: "+block);
         return true;
     }
     void writeBlock(int block,QAnalysisCheckpoint.BlockWriter action)throws Exception {
@@ -106,6 +106,10 @@ final class QPooledResultCheckpoint implements AutoCloseable {
         for(int block=0;block<count;block++)if(!isComplete(block))throw new IOException("Uncommitted pooled trait "+block);
         parts.assemble(output,header);
     }
+    void compactCompleted()throws IOException {
+        for(int block=0;block<count;block++)if(!isComplete(block))throw new IOException("Cannot compact incomplete pooled checkpoint");
+        digests.force(true);parts.compactCompleted();
+    }
     void removeCompleted()throws IOException {
         for(int block=0;block<count;block++)if(!isComplete(block))throw new IOException("Cannot clean incomplete pooled checkpoint");
         digests.force(true);digests.close();Files.delete(index);parts.removeCompleted();
@@ -120,9 +124,12 @@ final class QPooledResultCheckpoint implements AutoCloseable {
     }
     private byte[] record(int block)throws IOException {ByteBuffer value=ByteBuffer.allocate(32);readFully(digests,value,headerLength+32L*block);return value.array();}
     private byte[] digest(int block,Path path)throws IOException {
-        try {
+        return digest(block,Files.newInputStream(path));
+    }
+    private byte[] digest(int block,InputStream source)throws IOException {
+        try(InputStream input=source) {
             MessageDigest digest=MessageDigest.getInstance("SHA-256");digest.update((signature+":"+block+":").getBytes(StandardCharsets.UTF_8));
-            try(InputStream input=Files.newInputStream(path)){byte[] buffer=new byte[65536];int read;while((read=input.read(buffer))!=-1)digest.update(buffer,0,read);}
+            byte[] buffer=new byte[65536];int read;while((read=input.read(buffer))!=-1)digest.update(buffer,0,read);
             return digest.digest();
         }catch(NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }

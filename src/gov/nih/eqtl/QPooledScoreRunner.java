@@ -104,6 +104,7 @@ final class QPooledScoreRunner {
         // Assemble audit first because the parent checkpoint may be cleaned after result assembly.
         audits.assemble(Path.of(out+".pooled.tsv"),AUDIT);results.assemble(out,HEADER);
         if(!config.getKeepCheckpoints()){audits.removeCompleted();results.removeCompleted();}
+        else {audits.compactCompleted();results.compactCompleted();}
         }
         }
     }

@@ -6,6 +6,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class QPooledResultCheckpointTest {
+    @Test void packed256TraitCheckpointRetainsDigestsAndByteIdenticalAssembly(@TempDir Path root)throws Exception {
+        Path dir=root.resolve("packed");int[] ids=java.util.stream.IntStream.range(0,256).toArray();byte[] expected,index;
+        try(var cp=QPooledResultCheckpoint.open(dir,"signature",256,false)){
+            cp.writeBlocks(ids,w->{for(int i:ids)w[i].write(i+",value\n");});cp.assemble(root.resolve("before.csv"),"id,value");
+            expected=Files.readAllBytes(root.resolve("before.csv"));index=Files.readAllBytes(dir.resolve("trait-digests.bin"));cp.compactCompleted();
+            try(var files=Files.list(dir)){assertEquals(3,files.count());}
+            assertArrayEquals(index,Files.readAllBytes(dir.resolve("trait-digests.bin")));
+        }
+        try(var cp=QPooledResultCheckpoint.open(dir,"signature",256,true)){
+            for(int i:ids)assertTrue(cp.isComplete(i));cp.assemble(root.resolve("after.csv"),"id,value");assertArrayEquals(expected,Files.readAllBytes(root.resolve("after.csv")));
+            cp.removeCompleted();assertFalse(Files.exists(dir));
+        }
+    }
     @Test void maximumBatchRecoveryFits128MiBHeap(@TempDir Path root)throws Exception {
         Path log=root.resolve("bounded-heap.log");
         var child=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),
@@ -18,7 +31,9 @@ class QPooledResultCheckpointTest {
     }
     public static final class HeapChild {
         public static void main(String[] args)throws Exception {
-            new QPooledResultCheckpointTest().maximumBatchCommitsIterativelyAndPreservesFailedParts(Path.of(args[0]));
+            var test=new QPooledResultCheckpointTest();
+            test.maximumBatchCommitsIterativelyAndPreservesFailedParts(Path.of(args[0]));
+            test.packed256TraitCheckpointRetainsDigestsAndByteIdenticalAssembly(Path.of(args[0]).resolve("packed-case"));
         }
     }
     @Test void maximumBatchCommitsIterativelyAndPreservesFailedParts(@TempDir Path root)throws Exception {

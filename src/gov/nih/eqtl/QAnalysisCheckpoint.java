@@ -13,6 +13,7 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -37,13 +38,15 @@ public final class QAnalysisCheckpoint {
     private final String signature;
     private final int totalBlocks;
     private final boolean keepAfterSuccess;
+    private QCheckpointArchive archive;
 
     private QAnalysisCheckpoint(Path directory, String signature, int totalBlocks,
-        boolean keepAfterSuccess) {
+        boolean keepAfterSuccess) throws IOException {
         this.directory = directory;
         this.signature = signature;
         this.totalBlocks = totalBlocks;
         this.keepAfterSuccess = keepAfterSuccess;
+        this.archive = QCheckpointArchive.openIfPresent(directory, signature, totalBlocks);
     }
 
     public static QAnalysisCheckpoint open(Path directory, String signature, int totalBlocks,
@@ -77,7 +80,7 @@ public final class QAnalysisCheckpoint {
 
     public boolean isComplete(int blockNumber) {
         validateBlock(blockNumber);
-        return Files.isRegularFile(part(blockNumber));
+        return Files.isRegularFile(part(blockNumber)) || (archive != null && archive.contains(blockNumber));
     }
 
     public int completedCount() {
@@ -90,6 +93,7 @@ public final class QAnalysisCheckpoint {
 
     public void writeBlock(int blockNumber, BlockWriter action) throws Exception {
         validateBlock(blockNumber);
+        if (archive != null) throw new IOException("Cannot overwrite a completed packed checkpoint");
         Path partial = partial(blockNumber);
         Files.deleteIfExists(partial);
         boolean complete = false;
@@ -105,6 +109,7 @@ public final class QAnalysisCheckpoint {
     }
 
     public void assemble(Path outputPath, String header) throws IOException {
+        if (archive != null) archive.verify();
         for (int block = 0; block < totalBlocks; block++)
             if (!isComplete(block))
                 throw new IOException("Cannot assemble output; genotype block " + block + " is incomplete");
@@ -118,7 +123,7 @@ public final class QAnalysisCheckpoint {
             destination.write(header.getBytes(StandardCharsets.UTF_8));
             destination.write(System.lineSeparator().getBytes(StandardCharsets.UTF_8));
             for (int block = 0; block < totalBlocks; block++) {
-                try (BufferedInputStream source = new BufferedInputStream(Files.newInputStream(part(block)), 16 * 1024 * 1024)) {
+                try (BufferedInputStream source = new BufferedInputStream(openPart(block), 16 * 1024 * 1024)) {
                     source.transferTo(destination);
                 }
             }
@@ -131,6 +136,26 @@ public final class QAnalysisCheckpoint {
         }
         if (!keepAfterSuccess)
             cleanCompletedFiles();
+    }
+
+    /** Keep complete parts restartable in one verified archive; incomplete parts are never compacted. */
+    public void compactCompleted() throws IOException {
+        for (int block = 0; block < totalBlocks; block++)
+            if (!isComplete(block)) throw new IOException("Cannot compact an incomplete checkpoint");
+        archive = QCheckpointArchive.compact(directory, signature, totalBlocks);
+    }
+
+    boolean isPacked() { return archive != null; }
+
+    InputStream openPart(int block) throws IOException {
+        validateBlock(block);
+        if (archive != null) {
+            archive.verifyLoosePart(directory, block);
+            return archive.openPart(block);
+        }
+        if (Files.isSymbolicLink(part(block))) throw new IOException("Checkpoint part must not be a symbolic link");
+        if (Files.isRegularFile(part(block))) return Files.newInputStream(part(block));
+        throw new IOException("Checkpoint part is missing: " + block);
     }
 
     public Path directory() {
@@ -153,6 +178,8 @@ public final class QAnalysisCheckpoint {
             Files.deleteIfExists(part(block));
             Files.deleteIfExists(partial(block));
         }
+        QCheckpointArchive.cleanStaging(directory);
+        Files.deleteIfExists(directory.resolve(QCheckpointArchive.NAME));
         Files.deleteIfExists(directory.resolve(MANIFEST));
         Files.deleteIfExists(directory);
     }

@@ -128,8 +128,38 @@ inputs/model/backend, including trait-position changes. Uncommitted parts are
 retained outside the checkpoint in its sibling `.uncommitted` directory before
 recomputation; retained audits use that directory's `audit` subdirectory, so
 cleanup preserves all interrupted evidence. One OS lock owns the checkpoint.
-Both final outputs must assemble before default cleanup; `--keep-checkpoints`
-retains committed parts. Output order is trait then original predictor order.
+Both final outputs must assemble before default cleanup. With `--keep-checkpoints`,
+fully committed score and audit parts are each compacted into `parts.zip` after
+both outputs publish. A clean 256-trait pair retains six regular checkpoint
+files instead of 516 (plus its ownership lock and any interrupted evidence).
+Original manifests and model/index-bound digest records are unchanged. Each
+archive binds the model signature and trait count, and validates CRC32 and
+SHA-256 for every part before any loose copy is removed. Stream buffers stay
+bounded; the per-trait checksum metadata grows with the checkpoint trait count.
+Archive publication precedes pruning, so interruption can leave a validated
+archive and matching loose copies that resume safely. Conflicting copies,
+corrupt archives, missing indexes and missing committed digests fail explicitly.
+Unfinished checkpoints remain loose and restartable; interrupted per-trait
+`.partial` files and sibling `.uncommitted` evidence are not discarded by packing.
+Packing temporarily needs space for an additional copy of the committed parts
+being archived, and verifies their contents with extra reads. It reduces file
+count; it does not establish a throughput or byte-storage improvement.
+
+New builds read both legacy loose and packed checkpoints without changing
+statistical signatures, raw caches or immutable nulls. Older builds cannot
+read packed parts: use a supporting build, or restore the archive's block
+entries to the original directory while retaining the original manifest and
+digest index. The application reads archives directly and does not extract
+untrusted archive paths. Output order is trait then original predictor order;
+result/audit bytes are unchanged by packing.
+For rollback, first preserve a consistent backup while no process owns the
+checkpoint. Restore only the expected `block-00000000.part` through
+`block-(total_blocks-1).part` entries from each trusted `parts.zip` into its
+original score or audit directory, leaving manifests and digest indexes intact.
+Retain the archives outside those checkpoint directories so older cleanup can
+remove a completed loose checkpoint. Do not extract `packed.properties` into
+the checkpoint or overwrite conflicting loose evidence. An older build checks
+the restored parts against the original signed digest indexes on resume.
 The bounded REML optimizer projects active-bound scores before inverse-Hessian
 steps and secant updates, and resets curvature when the free set changes. An
 outward score at a bound is a constraint multiplier, so it must not couple into
