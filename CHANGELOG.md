@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Compact fully committed retained pooled score/audit checkpoint parts into
+  checksummed archives after both final outputs publish. A 256-trait pair uses
+  six checkpoint files instead of 516, retaining original manifests/digest
+  indexes, exact output bytes, legacy resume and interrupted-part evidence.
+  Packed checkpoints need a supporting build or restoration of their original
+  block entries before rollback; models, thresholds, FP64 arithmetic and raw/null
+  cache identities are unchanged.
+
 For release summaries and upgrade instructions, see the website [Updates page](https://robbyjo.github.io/GPU_eQTL/updates.html).
 
 ## [1.9.3.2](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.2) — 2026-11-28

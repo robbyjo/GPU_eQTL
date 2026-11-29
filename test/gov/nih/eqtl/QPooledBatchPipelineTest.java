@@ -22,12 +22,22 @@ class QPooledBatchPipelineTest {
             Path output=Path.of(candidate.getOutputFilename()),audit=Path.of(output+".pooled.tsv");
             compare(Path.of(reference.getOutputFilename()),output);
             assertEquals(Files.readString(Path.of(reference.getOutputFilename()+".pooled.tsv")),Files.readString(audit));
+            assertTrue(Files.isRegularFile(Path.of(output+".pooled-checkpoint/parts.zip")));
+            assertTrue(Files.isRegularFile(Path.of(output+".pooled-checkpoint/audit/parts.zip")));
             byte[] resultBytes=Files.readAllBytes(output),auditBytes=Files.readAllBytes(audit);
             candidate.set("resume","true");run(candidate);
             assertArrayEquals(resultBytes,Files.readAllBytes(output));assertArrayEquals(auditBytes,Files.readAllBytes(audit));
             Path digest=Path.of(output+".pooled-checkpoint/audit/trait-digests.bin");
             byte[] index=Files.readAllBytes(digest);int nameBytes=((index[4]&255)<<8)|(index[5]&255);
+            byte[] committedIndex=index.clone();
             Arrays.fill(index,10+nameBytes,10+nameBytes+32,(byte)0);Files.write(digest,index);
+            assertThrows(java.io.IOException.class,()->run(candidate)); // A completed archive cannot lose commit knowledge.
+            Files.write(digest,committedIndex);
+            Path legacyAudit=Path.of(output+".pooled-checkpoint/audit");
+            try(var zip=new java.util.zip.ZipFile(legacyAudit.resolve("parts.zip").toFile())){
+                for(var entries=zip.entries();entries.hasMoreElements();){var e=entries.nextElement();if(e.getName().matches("block-[0-9]{8}\\.part"))try(var in=zip.getInputStream(e)){Files.copy(in,legacyAudit.resolve(e.getName()));}}
+            }
+            Files.delete(legacyAudit.resolve("parts.zip"));Files.write(digest,index); // Legacy loose-part interruption remains recoverable.
             run(candidate);
             assertArrayEquals(resultBytes,Files.readAllBytes(output));assertArrayEquals(auditBytes,Files.readAllBytes(audit));
             assertTrue(Files.isDirectory(Path.of(output+".pooled-checkpoint.uncommitted/audit")));
