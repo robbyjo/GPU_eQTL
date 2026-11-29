@@ -1,0 +1,762 @@
+{
+  "version": "1.9.3.2",
+  "verified_utc": "2026-11-29T00:32:11.428279+00:00",
+  "source_pr": {
+    "number": 53,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/53",
+    "reviewed_head": "d3c6f94dc461248cc9df4d6be220f2aa12cbcc11",
+    "merged_commit": "56a266b6af3ca6f6d0ea70f8c3ebec6cda83b7d0",
+    "required_ci": [
+      {
+        "name": "Maven tests (Java 17)",
+        "head_sha": "d3c6f94dc461248cc9df4d6be220f2aa12cbcc11",
+        "conclusion": "success",
+        "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/46205545073/job/141167273270"
+      }
+    ],
+    "review": "Reviewed complete version-1 binary layout, canonical-NaN big-endian row encoding, incremental CRC equivalence, source order/dimension checks, row workspace and unchanged temporary-file cleanup/atomic publication/index/signatures. Independent legacy-writer tests compare whole files. No source correction required."
+  },
+  "release_pr": {
+    "number": 54,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/54",
+    "head": "1e63f9adcd2e7efe851c3a0cdc1ec0e71b8d4e0a",
+    "merged_commit": "ade305eca20b7649b9d5467f756afe755f24673a",
+    "required_ci": [
+      {
+        "name": "Maven tests (Java 17)",
+        "head_sha": "1e63f9adcd2e7efe851c3a0cdc1ec0e71b8d4e0a",
+        "conclusion": "success",
+        "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/46206088867/job/141169727703"
+      }
+    ]
+  },
+  "ci_retry": {
+    "run_id": 46206088867,
+    "initial_attempt": "Maven Central HTTP429 resolving maven-antrun-plugin:3.2.0 before tests",
+    "same_commit_retry_passed": true,
+    "source_changed": false
+  },
+  "annotated_tag": {
+    "name": "v1.9.3.2",
+    "tag_object": "aade97a6e4f36fe2ab5827760831229bbb50d7ea",
+    "commit": "1e63f9adcd2e7efe851c3a0cdc1ec0e71b8d4e0a",
+    "remote_verified": true
+  },
+  "package": {
+    "version": "1.9.3.2",
+    "source_commit": "1e63f9adcd2e7efe851c3a0cdc1ec0e71b8d4e0a",
+    "jar_bytes": 150834523,
+    "jar_sha256": "72f34f828f7767e1090d4513c29560c22f89638dd00bda86b514616c7efb352f",
+    "tests": {
+      "tests": 288,
+      "skipped": 5,
+      "failures": 0,
+      "errors": 0,
+      "passed": 283
+    },
+    "packaged_license_files": 9,
+    "dependency_namespace_files": {
+      "org/jlinalg/": 1098,
+      "jdistlib/": 933
+    },
+    "bundled_openblas_platforms": [
+      "windows-x86_64",
+      "linux-x86_64",
+      "linux-arm64",
+      "macosx-x86_64",
+      "macosx-arm64"
+    ],
+    "engine_class_sha256": "ff5b3f2a1008d902c09a721f2b6ffb992c6c60652ae50a12db5320e420ee5f16",
+    "java_class_major": 61,
+    "manifest_clean": true,
+    "backend_smoke": true,
+    "cuda_jni_payloads": [
+      {
+        "entry": "lib/libJCudaDriver-12.6.0-linux-x86_64.so",
+        "bytes": 1201712,
+        "sha256": "fdc3b4b4fca4f0fab54ff12c0b4d6ad1c5e8d55015b4950834c705e5db301255",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCudaDriver-12.6.0-windows-x86_64.dll",
+        "bytes": 453120,
+        "sha256": "4499dbe4ff61e20950a7c57e246d2ac79e9c7449087bf4e522f384c0be576ae2",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCudaRuntime-12.6.0-linux-x86_64.so",
+        "bytes": 1037872,
+        "sha256": "710738a34ac2e1bc35879b55989b7f7661a36b0e821840399d16940a91d888e4",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCudaRuntime-12.6.0-windows-x86_64.dll",
+        "bytes": 477696,
+        "sha256": "83bdfb8d88a7bdf147162b72123842a1957b469984746770ced37ccd6975a8af",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJNvrtc-12.6.0-linux-x86_64.so",
+        "bytes": 88648,
+        "sha256": "1c5a7926684e5af45f6e1280bab41d50735500db2a61cd59f58ab3520e93960c",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JNvrtc-12.6.0-windows-x86_64.dll",
+        "bytes": 137728,
+        "sha256": "7475cc1b76fcb13fda6e8aa3343c3d9a067913051e781dc60b9805cfeaea38f5",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJNvPTXCompiler-12.6.0-linux-x86_64.so",
+        "bytes": 24063816,
+        "sha256": "6bce6925256b2456ab9521372a3a6ae76438488d0394dd467e32f3c0a32efa18",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JNvPTXCompiler-12.6.0-windows-x86_64.dll",
+        "bytes": 20139008,
+        "sha256": "493036fd54a6c8e0ba9cfd512fa0db4e5ec7549d1dfd484d390c61aff2af2442",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCublas-12.6.0-linux-x86_64.so",
+        "bytes": 232240,
+        "sha256": "12ea4fd8365a9378ae339e22f14cd404b0ea053ac73a38764dd93a7765779ea3",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCublas-12.6.0-windows-x86_64.dll",
+        "bytes": 256000,
+        "sha256": "505869eb22765ec8008281d6c769ce2f780f431f826eb807cc629a6edc5c462f",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCublas2-12.6.0-linux-x86_64.so",
+        "bytes": 1614384,
+        "sha256": "990b2129e540a7f93d0776799d48659dc85e4f7f5bfb6473d0c8369ef8126c32",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCublas2-12.6.0-windows-x86_64.dll",
+        "bytes": 897024,
+        "sha256": "b6b96ecd19889c90d95b7b4758ec4a267dbf6a38785b2f7ff1f701dff5cf7e46",
+        "x86_64_verified": true
+      }
+    ],
+    "gate_native_threads": 4
+  },
+  "packaged_tests": {
+    "tests": 183,
+    "passed": 179,
+    "optional_aborted": 4,
+    "failures": 0,
+    "errors": 0,
+    "optional_details": [
+      {
+        "classname": "gov.nih.eqtl.io.QVariantMatrixSourceTest",
+        "name": "readsExternalBcftoolsFixtureWhenConfigured()"
+      },
+      {
+        "classname": "gov.nih.gpu.GpuKernelIntegrationTest",
+        "name": "oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled()"
+      },
+      {
+        "classname": "gov.nih.gpu.GpuKernelIntegrationTest",
+        "name": "oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled()"
+      },
+      {
+        "classname": "gov.nih.gpu.GpuKernelIntegrationTest",
+        "name": "oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled()"
+      }
+    ]
+  },
+  "baseline_official_jar_cache_reference_tests": {
+    "version": "1.9.3.1",
+    "tests": 3,
+    "passed": 3,
+    "failures": 0
+  },
+  "cache_artifacts": {
+    "version": "1.9.3.2",
+    "baseline": "1.9.3.1",
+    "jdk": "25 targeting17",
+    "repetitions_per_version": 3,
+    "interleaved": true,
+    "jar_sha256": {
+      "1.9.3.1": "639662c29a1d9ae8b1ed35b23a639461d5122c9f098136d7e71c06bd94d48b08",
+      "1.9.3.2": "72f34f828f7767e1090d4513c29560c22f89638dd00bda86b514616c7efb352f"
+    },
+    "measurements": [
+      {
+        "version": "1.9.3.1",
+        "rows": 8192,
+        "samples": 9000,
+        "bytes": 590120672,
+        "seconds": 4.378965,
+        "sha256": "418744f8d436888732d61bcdcfec0eb74bf9bbebc41c1925fafe05c823308f83"
+      },
+      {
+        "version": "1.9.3.2",
+        "rows": 8192,
+        "samples": 9000,
+        "bytes": 590120672,
+        "seconds": 0.795784,
+        "sha256": "418744f8d436888732d61bcdcfec0eb74bf9bbebc41c1925fafe05c823308f83"
+      },
+      {
+        "version": "1.9.3.1",
+        "rows": 8192,
+        "samples": 9000,
+        "bytes": 590120672,
+        "seconds": 6.558519,
+        "sha256": "418744f8d436888732d61bcdcfec0eb74bf9bbebc41c1925fafe05c823308f83"
+      },
+      {
+        "version": "1.9.3.2",
+        "rows": 8192,
+        "samples": 9000,
+        "bytes": 590120672,
+        "seconds": 1.183406,
+        "sha256": "418744f8d436888732d61bcdcfec0eb74bf9bbebc41c1925fafe05c823308f83"
+      },
+      {
+        "version": "1.9.3.1",
+        "rows": 8192,
+        "samples": 9000,
+        "bytes": 590120672,
+        "seconds": 3.660034,
+        "sha256": "418744f8d436888732d61bcdcfec0eb74bf9bbebc41c1925fafe05c823308f83"
+      },
+      {
+        "version": "1.9.3.2",
+        "rows": 8192,
+        "samples": 9000,
+        "bytes": 590120672,
+        "seconds": 2.339474,
+        "sha256": "418744f8d436888732d61bcdcfec0eb74bf9bbebc41c1925fafe05c823308f83"
+      },
+      {
+        "version": "1.9.3.1",
+        "rows": 2,
+        "samples": 140000,
+        "bytes": 4508976,
+        "seconds": 2.879456,
+        "sha256": "2fa7906cb12ec56b2439d29872c92ecfd99549267fb7529deb8acf214f6552f7"
+      },
+      {
+        "version": "1.9.3.2",
+        "rows": 2,
+        "samples": 140000,
+        "bytes": 4508976,
+        "seconds": 0.122356,
+        "sha256": "2fa7906cb12ec56b2439d29872c92ecfd99549267fb7529deb8acf214f6552f7"
+      }
+    ],
+    "median_seconds_before": 4.378965,
+    "median_seconds_after": 1.183406,
+    "component_ratio": 3.70030657272314,
+    "all_six_590MB_files_byte_identical": true,
+    "wide_row_exceeds_output_buffer_bytes": 1120000,
+    "wide_row_old_new_files_byte_identical": true,
+    "bidirectional_cross_reads_validate_all_rows_CRCS_values_identifiers_and_permuted_samples": true,
+    "commands": [
+      "javac --release 17 -cp <current-official-jar> -d <classes> benchmarks/gov/nih/eqtl/io/RawMatrixCacheWriteBenchmark.java <cross-reader-probe>",
+      "java -Xmx512m -cp <classes-and-official-jar> gov.nih.eqtl.io.RawMatrixCacheWriteBenchmark <scratch> 8192 9000"
+    ],
+    "scope": "Synthetic cache creation including generated rows/opening; excludes hashing, association and fsync. Background host/storage load uncontrolled; not cohort throughput or completion ETA."
+  },
+  "previous_release_set_compatibility": {
+    "version": "1.9.3.2",
+    "baseline_artifact": "1.9.3.1",
+    "checkpoint_source_version": "1.9.3",
+    "old_jar_sha256": "639662c29a1d9ae8b1ed35b23a639461d5122c9f098136d7e71c06bd94d48b08",
+    "jar_sha256": "72f34f828f7767e1090d4513c29560c22f89638dd00bda86b514616c7efb352f",
+    "application_bytecode": {
+      "unchanged_classes": 349,
+      "changed_classes": [
+        "gov/nih/eqtl/QeQTLAnalysis.class",
+        "gov/nih/eqtl/io/QRawMatrixCache.class"
+      ],
+      "added_classes": [],
+      "scientific_kernels_models_and_signatures_byte_identical": true
+    },
+    "cases": [
+      {
+        "mode": "fixed",
+        "method": "burden",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "fixed",
+        "method": "burden",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "fixed",
+        "method": "skat",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "fixed",
+        "method": "skat",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "fixed",
+        "method": "skat-o",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "fixed",
+        "method": "skat-o",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "legacy",
+        "method": "burden",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "legacy",
+        "method": "burden",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "legacy",
+        "method": "skat",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "legacy",
+        "method": "skat",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "legacy",
+        "method": "skat-o",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "legacy",
+        "method": "skat-o",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "burden",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "burden",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "burden",
+        "backend": "cuda",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "burden",
+        "backend": "opencl",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat",
+        "backend": "cuda",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat",
+        "backend": "opencl",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat-o",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": true,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat-o",
+        "backend": "cpu",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat-o",
+        "backend": "cuda",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": true,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat-o",
+        "backend": "opencl",
+        "engine": "openblas",
+        "simulation": false,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat-o",
+        "backend": "cpu",
+        "engine": "java",
+        "simulation": true,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      },
+      {
+        "mode": "spectral",
+        "method": "skat-o",
+        "backend": "cuda",
+        "engine": "openblas",
+        "simulation": true,
+        "rows": 15,
+        "byte_identical_prior_result_audit_resume": true,
+        "resume_recomputed_products": 0,
+        "fresh_result_audit_byte_identical": false,
+        "original_evidence_preserved": true
+      }
+    ],
+    "resumed_rows": 390,
+    "prior_outputs_preserved": true,
+    "all_resumes_zero_products": true,
+    "fresh_spectral_skat_o_cpu_and_cuda_byte_identical": true
+  },
+  "previous_release_pooled_compatibility": {
+    "version": "1.9.3.2",
+    "checks": [
+      {
+        "backend": "cpu",
+        "engine": "java",
+        "rows": 4,
+        "previous_release": "1.9.3.1",
+        "byte_identical_result_audit_resume": true,
+        "immutable_null_bytes_preserved": true,
+        "fresh_output_reuses_v6_nulls": true,
+        "dense_R_absolute_tolerance": 2e-05
+      },
+      {
+        "backend": "cpu",
+        "engine": "openblas",
+        "rows": 4,
+        "previous_release": "1.9.3.1",
+        "byte_identical_result_audit_resume": true,
+        "immutable_null_bytes_preserved": true,
+        "fresh_output_reuses_v6_nulls": true,
+        "dense_R_absolute_tolerance": 2e-05
+      },
+      {
+        "backend": "cuda",
+        "engine": "openblas",
+        "rows": 4,
+        "previous_release": "1.9.3.1",
+        "byte_identical_result_audit_resume": true,
+        "immutable_null_bytes_preserved": true,
+        "fresh_output_reuses_v6_nulls": true,
+        "dense_R_absolute_tolerance": 2e-05
+      },
+      {
+        "backend": "opencl",
+        "engine": "openblas",
+        "rows": 4,
+        "previous_release": "1.9.3.1",
+        "byte_identical_result_audit_resume": true,
+        "immutable_null_bytes_preserved": true,
+        "fresh_output_reuses_v6_nulls": true,
+        "dense_R_absolute_tolerance": 2e-05
+      }
+    ],
+    "shared_null_files": 4,
+    "pooled_result_identity_unchanged": true,
+    "shared_null_key_unchanged": true
+  },
+  "cuda_related_set_cli": {
+    "method": "SKAT-O",
+    "N": 43,
+    "actual_cuda_products": true,
+    "model_file_identical_content_replacement": true,
+    "byte_identical_result_audit_resume": true,
+    "resume_recomputed_matrix_products": 0
+  },
+  "hardware": {
+    "os": "Windows",
+    "jdk": "25 targeting Java17",
+    "gpu": "NVIDIA GeForce RTX 2080",
+    "driver": "621.14",
+    "cuda_runtime": "12.6",
+    "paths": [
+      "portable Java",
+      "native OpenBLAS",
+      "CUDA",
+      "OpenCL"
+    ],
+    "nvrtc_exact_pattern_scalar_tests_ran": true,
+    "official_jar_linux_gpu_tested": false
+  },
+  "release": {
+    "id": 461964623,
+    "url": "https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.2",
+    "latest_stable_publicly_verified": true,
+    "assets": [
+      {
+        "name": "gpu-eqtl-1.9.3.2-universal.jar",
+        "bytes": 150834523,
+        "sha256": "72f34f828f7767e1090d4513c29560c22f89638dd00bda86b514616c7efb352f",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.3.2/gpu-eqtl-1.9.3.2-universal.jar",
+        "public_download_verified": true
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 97,
+        "sha256": "c884b9ace4a2943d90d6272e5f37f31f0cb3506c14084eb12214b6cddfcb33a3",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.3.2/SHA256SUMS",
+        "public_download_verified": true
+      },
+      {
+        "name": "RELEASE-MANIFEST.txt",
+        "bytes": 401,
+        "sha256": "d9a766ecfd8e9a3ab6c10cc4018b6b375fcad0b924dfcfca7d66044ad0139e10",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.3.2/RELEASE-MANIFEST.txt",
+        "public_download_verified": true
+      }
+    ]
+  },
+  "website": {
+    "files": [
+      {
+        "matches_release_source": true,
+        "http_status": 200,
+        "url": "https://robbyjo.github.io/GPU_eQTL/index.html?verify=1795912329",
+        "file": "index.html"
+      },
+      {
+        "matches_release_source": true,
+        "http_status": 200,
+        "url": "https://robbyjo.github.io/GPU_eQTL/updates.html?verify=1795912329",
+        "file": "updates.html"
+      },
+      {
+        "matches_release_source": true,
+        "http_status": 200,
+        "url": "https://robbyjo.github.io/GPU_eQTL/site.js?verify=1795912329",
+        "file": "site.js"
+      },
+      {
+        "matches_release_source": true,
+        "http_status": 200,
+        "url": "https://robbyjo.github.io/GPU_eQTL/site.css?verify=1795912329",
+        "file": "site.css"
+      }
+    ],
+    "commit": "ade305eca20b7649b9d5467f756afe755f24673a",
+    "workflow_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/46206769589",
+    "verified_utc": "2026-11-29T00:32:10.2762279+00:00",
+    "conclusion": "success",
+    "workflow_id": 46206769589
+  },
+  "documentation": {
+    "local_repository_links_anchors": 170,
+    "files": 10,
+    "javascript_syntax": true,
+    "posix_shell_syntax": true,
+    "powershell_syntax": true,
+    "whitespace": true
+  },
+  "compatibility": {
+    "raw_cache_format_version": 1,
+    "complete_legacy_file_bytes_preserved": true,
+    "existing_v1_9_3_and_v1_9_3_1_state_compatible": true,
+    "checkpoint_cache_and_fitted_null_identities_unchanged": true,
+    "set_runner": "gpu-eqtl-set-runner-v6-bounded-series-tilted-tail",
+    "set_engine": "set-v7-native-eigen-bounded-tails",
+    "pooled_result_identity": "pooled-pedigree-block-v7-projected-bfgs",
+    "shared_null_key": "pooled-null-v6-projected-bfgs",
+    "earlier_migrations": "From v1.9.2.8 or earlier use fresh set result/checkpoint paths. From v1.9.2.7 or earlier use fresh pooled result/checkpoint paths and refit nulls. Earlier BCF boundaries still apply; retain earlier state."
+  },
+  "limits": [
+    "Synthetic software qualification; no production/restricted-host deployment, restart or cohort association.",
+    "Cache benchmark includes generated rows/opening, excludes hashing/association/fsync and has uncontrolled background host/storage load. Component ratios do not establish cohort throughput, ETA or durable-storage speed.",
+    "Official-JAR hardware tests were Windows/RTX2080. Hosted Linux/Java17 tests are separate; no fresh official-JAR Linux/macOS/other-vendor/concurrent multi-GPU validation.",
+    "Writer retains one encoded row plus1MiB output buffer; existing reader/input blocks, model/null/per-mask cache memory and worker core budgets still apply.",
+    "Existing per-column defensive header copies make very-wide cache reads expensive; both official JARs completed the 140000-column cross-read checks. This writer benchmark does not measure reader throughput.",
+    "Optional oneMKL and configured external bcftools fixture unavailable; native synthetic BCF and constrained-heap recovery tests ran."
+  ]
+}
