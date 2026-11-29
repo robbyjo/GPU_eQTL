@@ -12,8 +12,8 @@ This is a Java application for GPU-accelerated eQTL and related QTL analyses. Th
 - Use the checked-in Maven wrapper: `./mvnw test` on POSIX systems or `.\mvnw.cmd test` on Windows.
 - In Eclipse, use Maven Integration for Eclipse (m2e), import as an Existing Maven Project, and run Maven → Update Project after pom.xml changes.
 - Build the runnable jar with `./mvnw clean package` or `.\mvnw.cmd clean package`.
-- The packaged application is `target/gpu-eqtl-1.9.3-all.jar`.
-- Print detected compute-backend information with `java -jar target/gpu-eqtl-1.9.3-all.jar --printbackendinfo` (`--printgpuinfo` remains an alias).
+- The packaged application is `target/gpu-eqtl-1.9.3.1-all.jar`.
+- Print detected compute-backend information with `java -jar target/gpu-eqtl-1.9.3.1-all.jar --printbackendinfo` (`--printgpuinfo` remains an alias).
 - Do not commit `target/`, `bin/`, downloaded dependencies, GPU drivers, or vendor SDKs.
 
 The Maven build currently compiles the eQTL application and its supporting NIH utility packages. `src/gov/nih/exon` is deliberately outside the build because it depends on the absent QGeneric/qstats/qplugin projects. Do not silently add it to the build; either restore those dependencies or extract and test that code first.
@@ -33,6 +33,7 @@ The tracked `lib/javacsv-src.zip` contains a project-specific JavaCSV fork that 
 - JOCL-specific code belongs in `src/gov/nih/gpu/opencl` and must not leak JOCL handles into `gov.nih.eqtl`.
 - The `opencl` backend uses JOCL 2.0.6 and the machine's OpenCL ICD. A usable device must be available and provide an OpenCL compiler; FP64 mode additionally requires native FP64 support.
 - CUDA-specific code belongs in `src/gov/nih/gpu/cuda` and must not leak JCuda/cuBLAS handles into `gov.nih.eqtl`. The `cuda` backend uses JCuda 12.6.0 and cuBLAS DGEMM/SGEMM, requires a compatible system CUDA runtime, and currently supports `eqtlReal` plus the FP64 exact-pattern finalizer. Genotype-outer exact-pattern CUDA runs compile that finalizer with NVRTC and must fail before association if the runtime compiler is unavailable.
+- CUDA native startup initializes the backend bindings once under a lock, with a private directory for packaged library extraction. Restore `java.io.tmpdir` in `finally`, retain mapped libraries through exit and leave shared caches untouched.
 - CPU-specific code belongs in `src/gov/nih/gpu/cpu`. The `cpu` backend can use oneMKL 2026.1 on x64 Windows/Linux evaluation builds, bundled OpenBLAS 0.3.34 on supported desktop platforms, or a pure-Java FP64/FP32 fallback. `eqtl.cpu.blas=auto|mkl|openblas|java` selects the engine; explicitly selected native-engine failures are fatal. `auto` prefers an available oneMKL runtime, then OpenBLAS, then Java. One exclusive CPU context owns the process-global BLAS thread setting (`eqtl.cpu.threads`), so do not create nested BLAS worker pools.
 - The project is GPLv3 with the narrow oneMKL linking permission in `LICENSE_EXCEPTION` for portions owned by Roby Joehanes. Intel oneMKL remains under the Intel Simplified Software License. Every jar must contain `META-INF/LICENSE`, `META-INF/LICENSE_EXCEPTION`, and all files from `THIRD_PARTY_LICENSES`; never strip Intel oneMKL/OpenMP or incorporated third-party notices from an MKL artifact.
 - NVIDIA GPUs can use CUDA or OpenCL. AMD and Intel GPUs currently use OpenCL when the installed driver exposes a usable GPU for the requested precision. A future native HIP/ROCm, Vulkan-compute, or Level Zero implementation must implement `GpuBackend`, `GpuDevice`, and `GpuContext` instead of branching throughout the analysis code.
