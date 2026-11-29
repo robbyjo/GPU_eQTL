@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.9.3.3](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.3) — 2026-11-29
 
 - Compact fully committed retained pooled score/audit checkpoint parts into
   checksummed archives after both final outputs publish. A 256-trait pair uses
