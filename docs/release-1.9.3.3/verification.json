@@ -871,5 +871,14 @@
     "Official-artifact hardware checks are Windows/RTX2080; hosted Linux/Java17 tests are separate. No fresh official-JAR Linux/macOS/other-vendor/concurrent multi-GPU/full-cohort qualification.",
     "Optional oneMKL and configured external bcftools fixture unavailable; synthetic native BCF and constrained-heap recovery ran.",
     "No production/restricted-host deployment, restart or controlled cohort association."
-  ]
+  ],
+  "duplicate_source_pr": {
+    "number": 58,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/58",
+    "head": "c036a1a312ddc7ef82b9238dc74f4a789d0cc374",
+    "already_merged_by_pr": 56,
+    "merged_source_tree_identical": true,
+    "state": "closed",
+    "additional_source_changes": false
+  }
 }
