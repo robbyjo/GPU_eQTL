@@ -153,8 +153,8 @@ digest index. The application reads archives directly and does not extract
 untrusted archive paths. Output order is trait then original predictor order;
 result/audit bytes are unchanged by packing.
 For rollback, first preserve a consistent backup while no process owns the
-checkpoint. Restore only the expected `block-00000000.part` through
-`block-(total_blocks-1).part` entries from each trusted `parts.zip` into its
+checkpoint. Restore only block entries numbered from zero through `total_blocks - 1`,
+such as `block-00000000.part`, from each trusted `parts.zip` into its
 original score or audit directory, leaving manifests and digest indexes intact.
 Retain the archives outside those checkpoint directories so older cleanup can
 remove a completed loose checkpoint. Do not extract `packed.properties` into
@@ -254,7 +254,7 @@ eigendecomposition, and commits synthetic fixtures only.
 
 The standalone `test/gov/nih/eqtl/PooledSyntheticBenchmark.java` is an optional
 engineering benchmark, excluded from ordinary JUnit execution. Compile it with
-`javac -cp target/gpu-eqtl-1.9.3.2-all.jar -d target/benchmark-classes test/gov/nih/eqtl/PooledSyntheticBenchmark.java`
+`javac -cp target/gpu-eqtl-1.9.3.3-all.jar -d target/benchmark-classes test/gov/nih/eqtl/PooledSyntheticBenchmark.java`
 and run `gov.nih.eqtl.PooledSyntheticBenchmark FRESH_OUTPUT_DIRECTORY` with
 `target/benchmark-classes` plus the shaded JAR on the Java classpath, native CPU
 algebra selected, and an available CUDA runtime. It uses 8,955 synthetic samples,
