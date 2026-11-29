@@ -2,6 +2,11 @@
 
 For release summaries and upgrade instructions, see the website [Updates page](https://robbyjo.github.io/GPU_eQTL/updates.html).
 
+## [1.9.3.2](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.2) — 2026-11-28
+
+- Write aligned and rotated FP64 raw-cache rows and CRC32 checksums in bulk, using a reusable row buffer and 1 MiB output buffer. Preserve complete version-1 bytes, canonical NaNs, sample order and atomic publication; existing compatible caches and checkpoints remain reusable.
+- Add independent legacy-writer compatibility fixtures and a [reproducible synthetic cache writer benchmark](benchmarks/README.md). Component timings do not establish association throughput or cohort completion time.
+
 ## [1.9.3.1](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.1) — 2026-11-28
 
 - Prevent concurrent CUDA cold starts from sharing partially extracted JCuda JNI libraries. Initialize the backend bindings once under a lock in a private extraction directory and restore the original temporary-directory property on success or failure.
