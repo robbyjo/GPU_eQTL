@@ -1,0 +1,129 @@
+# Conditional cis signals
+
+`--conditional-cis` adds forward selection and backward conditional checks to
+the pooled pedigree-block Gaussian score model. It is opt-in, uses FP64 and
+keeps the existing default marginal analyses unchanged.
+
+Each selected SNP is conditional on the other selected SNPs for the same
+phenotype. This is a statistical signal definition, not a causal-variant claim.
+
+## Run
+
+Use the same genotypes, phenotype transformation, fixed covariates, pedigree,
+sample alignment, allele coding, frequency filters and missingness policies as
+the marginal analysis. Supply the intended strand-aware TSS for each exact
+versioned phenotype ID. No TSS or transcript-version matching is inferred.
+
+```sh
+java -Xmx24g -Deqtl.cpu.threads=4 -jar gpu-eqtl.jar \
+  --analysis eqtl --backend cuda --precision fp64 \
+  --genotype genotypes.bcf --genotype-field GT \
+  --expression phenotypes.csv.gz --covariates covariates.csv \
+  --genotype-id-column SampleID --expression-id-column SampleID \
+  --fixed-covariates Cohort,Age,Sex,PC1,PC2,PCE1,PCE2 \
+  --pedigree pedigree.tsv --pedigree-id-column PedigreeID \
+  --mixed-model score --mixed-null-fitter pedigree-block \
+  --residual-group-column Cohort --pedigree-group FHS \
+  --trait-missing pattern --predictor-missing mean \
+  --trait-positions phenotype-tss.tsv --mixed-cis-window 1000000 \
+  --conditional-cis --conditional-p 5e-8 --conditional-max-signals 20 \
+  --conditional-cache-mb 1024 --genotype-block-rows 4096 \
+  --mixed-null-cache-dir fitted-nulls --keep-checkpoints \
+  --output conditional-signals.csv
+```
+
+The PC list and cohort label in this example are placeholders. Supply all
+prespecified covariates and the original frequency settings. The mode does not
+add HWE, expression-SD, N, N01 or palindromic-allele exclusions. Existing reader
+QC still applies. The additive GT or dosage scale and effect allele are inherited
+from the predictor source; canonical `CHROM:POS:REF:ALT` IDs make this explicit.
+
+`--conditional-traits FILE` optionally limits selection to exact phenotype IDs,
+one per line without a header. Blank, duplicate or absent requested IDs fail.
+Other input phenotypes remain visible as `not-requested` audit rows. This can
+reuse a marginally significant phenotype list, but excludes phenotypes whose
+associations appear only after joint conditioning. Never filter the genotype
+candidate input to marginally significant variants: secondary signals can have
+weak marginal associations.
+
+The mode currently requires `--mixed-model score`,
+`--mixed-null-fitter pedigree-block`, explicit paired cis-position/window
+arguments, `--mixed-trait-batch-size 1` and FP64. Use `--conditional-p` for
+selection; a separate ordinary output `--threshold` is rejected unless `none`.
+Conditioning on set burdens, arbitrary supplied GLS covariance and legacy
+per-SNP REML modes is not supported by this option.
+
+## Procedure
+
+1. Fit the original null and scan the entire eligible cis window.
+2. Add the lowest conditional P-value variant if it passes `--conditional-p`
+   (default `5e-8`). Exact log-P ties use lexical variant ID order.
+3. Check every selected SNP against a reduced model containing the other
+   selected SNPs. Re-estimate REML variance components for each distinct
+   conditioning set; remove the weakest failing SNP and repeat.
+4. Continue adding and checking until no remaining SNP qualifies. Final
+   leave-one-out score tests and joint GLS estimates are reported separately.
+
+The selected-set null is fitted once and scores every candidate SNP. REML is
+not repeated for each scanned candidate. Small sets are checked directly with
+refitted score tests, avoiding a separate approximate Wald screening stage.
+Within a phenotype, recent selected-set fits are retained in a bounded cache;
+compatible immutable fitted nulls are also reusable from disk.
+
+Exact observed phenotype masks, trait-mask genotype filling, cohort residual
+variances, pedigree relationships and strict convergence remain in force.
+Conditioning designs share the same mask's pedigree eigensystem and rebuild
+the exact fixed-effect QR. Rank-deficient conditioning fails visibly; candidate
+score information identifies duplicate or degenerate variants without imposing
+an LD-pruning cutoff.
+
+The safety cap defaults to 20. If another candidate qualifies at that cap,
+the phenotype is `limit-reached`, not complete. Repeated selected sets produce
+`selection-cycle`. Numerical REML failures remain fatal. Explicitly allowed
+unestimable traits appear in the audit. Such outcomes are not accepted as
+completed independent-signal sets.
+
+## Outputs and resume
+
+- The requested CSV contains one row per selected variant. `Effect`, `SE`,
+  `Statistic` and `log10P` are the final leave-one-out conditional score result.
+  `ForwardLog10P` and `SelectionOrder` describe admission. `JointEffect`,
+  `JointSE` and `JointWaldLog10P` are GLS estimates from the final joint model.
+  `ConditioningVariants` lists the other selected IDs; the exact ordered sample
+  mask has a SHA-256 identity. Variance components, rank and convergence fields
+  belong to the row's reduced conditional null.
+- `<output>.conditional.tsv` preserves every phenotype's status, cohort counts,
+  cis candidate count, selected count, final remaining minimum log-P, requested
+  fit count, full scan count, selection trace and sample-mask identity. A
+  remaining value of zero means no eligible nondegenerate unselected candidate
+  was found; it is not an exported association at P=1.
+- `<output>.conditional-checkpoint` uses a distinct conditional algorithm
+  signature, paired result/audit parts, digest verification, ownership locks
+  and the existing completed-part archive support. `--resume` reuses only
+  compatible committed phenotypes. An interrupted phenotype can reuse its
+  immutable fitted nulls but repeats its selection scans. Uncommitted parts
+  remain outside cleaned checkpoint directories. New result paths are required
+  when changing selection thresholds, input files, requested traits or backend
+  identity.
+
+`--conditional-cache-mb` bounds the optional per-phenotype rotated genotype
+cache; zero streams indexed tiles on every pass. Heap headroom provides an
+additional bound. Neither path constructs a dense sample projector or a full
+variant-by-variant LD matrix. Runtime depends on cis size, masks, conditioning
+rounds, REML convergence and cache residency. Benchmark representative inputs
+before extrapolating throughput.
+
+## Inference and later trans conditioning
+
+The default cutoff is nominal. Adaptive selection does not establish FDR/FWER
+control or valid post-selection confidence intervals. Prespecify testing
+families and use an appropriate model-aware calibration procedure for
+confirmatory claims. Freely permuting related samples is inappropriate.
+Counts across correlated isoforms are not counts of distinct causal loci.
+
+The surviving variant IDs, effect-allele coding, conditioning sets, exact mask
+identity and original model inputs can support a later mode that retests each
+phenotype's trans associations while including that phenotype's surviving cis
+genotypes as covariates. That mode would need its own testing, inference,
+missingness and checkpoint contract. This feature does not launch trans scans
+or implement mediation inference.

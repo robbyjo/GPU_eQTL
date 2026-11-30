@@ -179,6 +179,11 @@ In the tables below, “none” means the option is absent unless supplied. Bool
 | `--pedigree-group LABEL` | Exact group label | `pedigree_group` | The one residual group whose participants have pedigree covariance. |
 | `--trait-positions FILE` | Exact-ID TSV | `trait_positions` | `ID`, `CHROM`, `POS` columns with 1-based intended TSS; requires the paired cis-window option. |
 | `--mixed-cis-window BASES` | Nonnegative integer | `mixed_cis_window` | Inclusive distance from trait position; requires pooled mode and `CHROM:POS:` variant IDs. Omit both cis options to test all variants. |
+| `--conditional-cis` | Flag; off | `conditional_cis = true` | Opt-in pooled FP64 forward/backward cis signal selection. Requires pedigree-block score, explicit cis positions/window and trait batch 1. See [conditional cis](CONDITIONAL_CIS.md). |
+| `--conditional-p P` | `5e-8` | `conditional_p` | Nominal entry/retention P in (0,1]; not a calibrated FDR/FWER. |
+| `--conditional-max-signals N` | `20`; 1..1000 | `conditional_max_signals` | Safety cap; a qualifying additional candidate makes the phenotype incomplete. |
+| `--conditional-cache-mb N` | `256`; nonnegative | `conditional_cache_mb` | Rotated cis genotype cache budget per phenotype; zero streams tiles. |
+| `--conditional-traits FILE` | None | `conditional_traits` | Exact requested phenotype IDs, one per line; absent/blank/duplicate IDs fail. |
 | `--skat-o-rho-grid LIST` | `0,0.25,0.5,0.75,1` | `skat_o_rho_grid` | Strictly increasing rho grid beginning at zero and ending at one. |
 | `--skat-o-method METHOD` | `integration` (default), `simulation` | `skat_o_method` | Joint rho-grid tail integration without an event-count floor; optional correlated Gaussian simulation. See [derivation and limits](RELATED_SET_TESTS.md). |
 | `--skat-o-relative-tolerance VALUE` | `0.005`; range `1e-6` to `0.05` | `skat_o_relative_tolerance` | Estimated relative integration error target. |
