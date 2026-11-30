@@ -74,6 +74,27 @@ refitted score tests, avoiding a separate approximate Wald screening stage.
 Within a phenotype, recent selected-set fits are retained in a bounded cache;
 compatible immutable fitted nulls are also reusable from disk.
 
+For fewer intermediate null fits, opt into `--conditional-backward final`
+(`conditional_backward = final` in INI). It first adds qualifying variants
+without backward refits between additions, then removes failing selected
+variants using the same exact reduced-model tests. Any removal triggers a new
+forward scan, so completion still requires both a stable retained set and no
+qualifying remaining candidate. It also refines a set before declaring a cap.
+The audit trace marks `phase:backward`; `NullFitsRequested` counts requests after
+bounded in-memory reuse, including requests served by the disk null cache.
+Evicted conditioning sets can be requested again. When all added variants survive, the number of fitted
+conditioning sets grows linearly rather than quadratically with signal count.
+
+Omitting `--conditional-backward` retains the original `every-step` procedure
+and checkpoint identity. Keep the option omitted when resuming an older run:
+adding even an explicit default changes the signed configuration. The schedules can follow different selection paths
+and select different variants; final refinement is an explicit method choice,
+not a numerically equivalent shortcut. It has a separate result identity and
+cannot resume an every-step checkpoint. Compatible raw and exact fitted-null
+caches remain reusable. Compare schedules using fresh outputs and retain the
+chosen schedule in analysis provenance. Both use adaptive nominal inference;
+neither schedule by itself calibrates post-selection error rates.
+
 Exact observed phenotype masks, trait-mask genotype filling, cohort residual
 variances, pedigree relationships and strict convergence remain in force.
 Conditioning designs share the same mask's pedigree eigensystem and rebuild

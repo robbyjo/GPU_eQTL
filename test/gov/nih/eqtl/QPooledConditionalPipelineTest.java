@@ -40,6 +40,16 @@ class QPooledConditionalPipelineTest {
         assertFalse(Files.exists(root.resolve("out.csv.conditional-checkpoint")));
         assertFalse(Files.exists(root.resolve("out.csv.conditional-cache")));
     }
+    @Test void finalBackwardHasOwnCheckpointAndStableStreaming(@TempDir Path root)throws Exception {
+        var config=config(root);config.set("conditional_backward","final");run(config);
+        Path output=root.resolve("out.csv"),audit=Path.of(output+".conditional.tsv");
+        byte[] rows=Files.readAllBytes(output),audits=Files.readAllBytes(audit);
+        assertTrue(Files.readString(audit).contains("phase:backward"));assertEquals(5,Files.readAllLines(output).size());
+        config.set("resume","true");run(config);assertArrayEquals(rows,Files.readAllBytes(output));assertArrayEquals(audits,Files.readAllBytes(audit));
+        config.set("conditional_backward","every-step");assertThrows(java.io.IOException.class,()->run(config));assertArrayEquals(rows,Files.readAllBytes(output));
+        config.set("conditional_backward","final");config.set("resume","false");config.set("conditional_cache_mb","0");config.set("output_file",root.resolve("final-stream.csv").toString());run(config);
+        assertArrayEquals(rows,Files.readAllBytes(root.resolve("final-stream.csv")));assertArrayEquals(audits,Files.readAllBytes(root.resolve("final-stream.csv.conditional.tsv")));
+    }
     private QeQTLAnalysisConfig config(Path root)throws Exception {
         var d=QPooledPedigreeModelTest.data();StringBuilder g=new StringBuilder("ID"),y=new StringBuilder("ID");
         for(String id:d.ids()){g.append(',').append(id);y.append(',').append(id);}
