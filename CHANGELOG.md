@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.9.3.5](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.5) — 2026-11-30
 
 - Improve memory locality when rotating genotype tiles through small pedigree
   blocks. Each dot product keeps its original arithmetic order; models,

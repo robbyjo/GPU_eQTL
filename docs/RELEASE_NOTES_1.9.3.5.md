@@ -1,0 +1,11 @@
+# GPU eQTL 1.9.3.5
+
+This release includes [PR #64](https://github.com/robbyjo/GPU_eQTL/pull/64), improving memory locality when rotating genotype tiles through small pedigree blocks. It finishes the small families for each predictor row while that row is in the CPU cache. Each FP64 dot product retains its operands and summation order. Larger native BLAS blocks use the existing path.
+
+The model, sample masks and ordering, covariates/rank, variance fitting, score tests, conditional selection rules and thresholds are unchanged. New Java/OpenBLAS references cover complete and missing/reversed masks, single and batched predictors, mixed family sizes around the 16-sample boundary, and input immutability. Small-family results are checked exactly; native large-family rotation is checked against independent vector rotation with an explicit tolerance.
+
+A reproducible [public synthetic component benchmark](https://github.com/robbyjo/GPU_eQTL/blob/master/benchmarks/README.md#pooled-pedigree-rotation-locality) compares the previous traversal with the packaged implementation and checks every output value and its hash. Timings measure rotation only. They do not establish whole-analysis throughput, a cohort completion estimate or GPU acceleration.
+
+**Compatibility:** result/checkpoint, raw-cache and fitted-null identities are unchanged from v1.9.3.4. Compatible existing state remains reusable; preserve active analysis pins and checkpoints. Earlier pooled/set/BCF migrations and packed-checkpoint rollback requirements still apply when skipping releases. Conditional selection remains opt-in exploratory nominal inference, with its separate checkpoint identity.
+
+The independent review suite completed 308 tests: 303 passed, five optional skips, no failures/errors. Maven Surefire used Eclipse Adoptium Java 21.0.4 targeting Java 17; packaged verification uses Oracle Java 25 separately. Actual RTX 2080 CUDA/OpenCL, OpenBLAS and portable Java ran. The public verification receipt identifies the exact artifact, packaged tests, benchmark, prior-version comparisons and publication checks. Linux/macOS, other-vendor, concurrent multi-GPU and full-cohort throughput/calibration qualification remain separate. No production deployment or restart is included.
