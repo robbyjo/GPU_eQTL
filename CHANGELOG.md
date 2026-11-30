@@ -8,6 +8,14 @@
   The existing every-step procedure remains the default; schedules may select
   different sets and have separate conditional checkpoint identities.
 
+## [1.9.3.5](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.5) — 2026-11-30
+
+- Improve memory locality when rotating genotype tiles through small pedigree
+  blocks. Each dot product keeps its original arithmetic order; models,
+  thresholds, masks and cache/checkpoint identities are unchanged. Add vector
+  references for complete/missing masks and mixed block sizes, plus a synthetic
+  component benchmark.
+
 ## [1.9.3.4](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.4) — 2026-11-30
 
 - Add opt-in pooled pedigree-block conditional cis selection with forward

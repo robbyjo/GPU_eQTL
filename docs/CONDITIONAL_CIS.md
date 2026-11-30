@@ -80,12 +80,14 @@ without backward refits between additions, then removes failing selected
 variants using the same exact reduced-model tests. Any removal triggers a new
 forward scan, so completion still requires both a stable retained set and no
 qualifying remaining candidate. It also refines a set before declaring a cap.
-The audit trace marks `phase:backward`; `NullFitsRequested` reports the actual
-distinct-fit requests. When all added variants survive, the number of fitted
+The audit trace marks `phase:backward`; `NullFitsRequested` counts requests after
+bounded in-memory reuse, including requests served by the disk null cache.
+Evicted conditioning sets can be requested again. When all added variants survive, the number of fitted
 conditioning sets grows linearly rather than quadratically with signal count.
 
-The default `--conditional-backward every-step` retains the original procedure
-and checkpoint identity. The schedules can follow different selection paths
+Omitting `--conditional-backward` retains the original `every-step` procedure
+and checkpoint identity. Keep the option omitted when resuming an older run:
+adding even an explicit default changes the signed configuration. The schedules can follow different selection paths
 and select different variants; final refinement is an explicit method choice,
 not a numerically equivalent shortcut. It has a separate result identity and
 cannot resume an every-step checkpoint. Compatible raw and exact fitted-null
