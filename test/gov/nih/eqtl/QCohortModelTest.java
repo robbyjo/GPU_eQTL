@@ -125,6 +125,7 @@ class QCohortModelTest {
         QeQTLAnalysis.residualizationMode = QResidualizationMode.CPU;
         QeQTLAnalysis.simplifyResult = false;
         QeQTLAnalysis.rsqOnly = false;
+        String previousBlas = System.getProperty(CpuBackend.BLAS_PROPERTY);
         System.setProperty(CpuBackend.BLAS_PROPERTY, "java");
         GpuContext context = new CpuBackend().discoverGpuDevices().get(0).openContext();
         QeQTLAnalysis.mContexts = new GpuContext[] {context};
@@ -134,6 +135,12 @@ class QCohortModelTest {
                 Double.NaN, 0, true, 16, 1, "csv");
         } finally {
             context.close();
+            QeQTLAnalysis.mContexts = null;
+            QeQTLAnalysis.config = null;
+            QeQTLAnalysis.profiler = null;
+            QeQTLAnalysis.residualizationMode = QResidualizationMode.AUTO;
+            if (previousBlas == null) System.clearProperty(CpuBackend.BLAS_PROPERTY);
+            else System.setProperty(CpuBackend.BLAS_PROPERTY, previousBlas);
         }
     }
 }

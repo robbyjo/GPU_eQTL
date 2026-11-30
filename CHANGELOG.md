@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.9.3.4](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.4) — 2026-11-30
 
 - Add opt-in pooled pedigree-block conditional cis selection with forward
   scans, refitted backward checks, separate conditional and joint estimates,

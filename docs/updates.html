@@ -78,7 +78,8 @@
       <aside class="updates-index" aria-label="Update navigation">
         <p class="eyebrow">Recent releases</p>
         <nav aria-label="Release versions">
-          <a href="#v1-9-3-3">v1.9.3.3 <span>Latest</span></a>
+          <a href="#v1-9-3-4">v1.9.3.4 <span>Latest</span></a>
+          <a href="#v1-9-3-3">v1.9.3.3</a>
           <a href="#v1-9-3-2">v1.9.3.2</a>
           <a href="#v1-9-3-1">v1.9.3.1</a>
           <a href="#v1-9-3">v1.9.3</a>
@@ -105,8 +106,20 @@
       </aside>
 
       <div class="updates-feed">
-        <article class="release-entry release-latest" id="v1-9-3-3" aria-labelledby="v1-9-3-3-title">
-          <div class="release-meta"><span>v1.9.3.3</span><time datetime="2026-11-29">November 29, 2026</time><span class="release-badge">Latest release</span></div>
+        <article class="release-entry release-latest" id="v1-9-3-4" aria-labelledby="v1-9-3-4-title">
+          <div class="release-meta"><span>v1.9.3.4</span><time datetime="2026-11-30">November 30, 2026</time><span class="release-badge">Latest release</span></div>
+          <h2 id="v1-9-3-4-title">Conditional cis signal selection</h2>
+          <p>Opt-in forward and backward selection refits the pooled pedigree model for each conditioning set. Separate conditional and joint estimates, exact trait masks and per-trait audits make secondary signals inspectable.</p>
+          <p class="upgrade-note"><strong>Exploratory inference</strong> Selection uses adaptive nominal P values. Full-cohort calibration and throughput remain unqualified. Conditional runs use separate checkpoints; marginal defaults are unchanged.</p>
+          <div class="release-links">
+            <a href="https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.4">Download ↗<span class="sr-only"> v1.9.3.4</span></a>
+            <a href="https://github.com/robbyjo/GPU_eQTL/blob/master/docs/RELEASE_NOTES_1.9.3.4.md">Full release notes ↗<span class="sr-only"> v1.9.3.4</span></a>
+            <a href="https://github.com/robbyjo/GPU_eQTL/blob/master/docs/CONDITIONAL_CIS.md">Conditional cis guide ↗</a>
+          </div>
+        </article>
+
+        <article class="release-entry" id="v1-9-3-3" aria-labelledby="v1-9-3-3-title">
+          <div class="release-meta"><span>v1.9.3.3</span><time datetime="2026-11-29">November 29, 2026</time></div>
           <h2 id="v1-9-3-3-title">Fewer retained pooled checkpoint files</h2>
           <p>Completed pooled score/audit parts pack into verified archives after both outputs publish. A clean 256-trait pair retains six checkpoint files instead of 516, with the same result bytes and preserved interrupted evidence.</p>
           <p class="upgrade-note"><strong>Retaining checkpoints</strong> New builds read loose and packed parts. Older builds need restored block entries before rollback. Packing adds temporary disk-space and verification-I/O needs; statistical and raw/null identities are unchanged.</p>
