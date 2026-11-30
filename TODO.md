@@ -86,7 +86,7 @@ Bounded CPU-output profiling and release validation should proceed alongside tha
 ## 6. Other statistical analyses
 
 - Add SNP interaction analysis with an explicit model definition, degrees-of-freedom tests, deterministic CPU references, pruning controls, and bounded block-pair scheduling.
-- Add forward selection on top of indexed/re-readable genotype sources, including stopping rules, conditional-model degrees of freedom, cache reuse, and reproducible tie handling.
+- Delivered opt-in pooled pedigree-block conditional cis forward/backward selection, exact conditional designs, bounded genotype reuse, explicit stopping/cap/cycle statuses and reproducible ties. See [the guide](docs/CONDITIONAL_CIS.md). Remaining: representative large-cohort performance/calibration, other model families and phenotype-specific cis-conditioned trans analysis.
 - Repair and separately verify the disabled categorical-SNP analysis path. Automatic categorical covariates do not make that path correct.
 
 ## 7. Performance and operational follow-up

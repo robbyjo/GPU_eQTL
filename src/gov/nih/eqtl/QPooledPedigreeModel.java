@@ -112,16 +112,23 @@ final class QPooledPedigreeModel {
         final double logR;
         final boolean combinedIdentity;
         final double[] lowerBounds,upperBounds;
-        Geometry(int[] mask) {
+        Geometry(int[] mask) { this(mask,null,null); }
+        Geometry(int[] mask,double[][] condition,Geometry reference) {
             this.mask=mask.clone();n=mask.length;
             Set<Integer> unique=new HashSet<>();double[][] local=new double[n][];
             TreeSet<String> levels=new TreeSet<>();
             for(int i=0;i<n;i++) {
                 if(mask[i]<0||mask[i]>=design.length||!unique.add(mask[i]))throw new IllegalArgumentException("Invalid pooled sample mask");
-                local[i]=design[mask[i]].clone();levels.add(groups[mask[i]]);
+                local[i]=Arrays.copyOf(design[mask[i]],design[mask[i]].length+(condition==null?0:condition.length));
+                if(condition!=null)for(int j=0;j<condition.length;j++) {
+                    if(condition[j].length!=n||!Double.isFinite(condition[j][i]))throw new IllegalArgumentException("Invalid conditioning genotype");
+                    local[i][design[mask[i]].length+j]=condition[j][i];
+                }
+                levels.add(groups[mask[i]]);
             }
             if(n<3)throw new Unestimable("Too few observed samples");
             QRDecomposition qr=new QRDecomposition(local);int rank=qr.getRank();
+            if(condition!=null && rank!=reference.p+condition.length)throw new Unestimable("Conditioning genotypes are rank deficient");
             if(n<=rank+1)throw new Unestimable("No positive association residual DF");
             // Preserve the exact column space if a mask loses a nuisance-factor level.
             if(rank<local[0].length) {
@@ -131,6 +138,12 @@ final class QPooledPedigreeModel {
             }
             p=rank;q=qr.getQArray();double[][] r=qr.getRArray();double log=0;
             for(int j=0;j<p;j++)log+=Math.log(Math.abs(r[j][j]));logR=log;
+            if(reference!=null) {
+                if(!Arrays.equals(mask,reference.mask))throw new IllegalArgumentException("Conditional geometry mask changed");
+                eigen=reference.eigen;residual=reference.residual;names=new ArrayList<>(reference.names);
+                rotations.addAll(reference.rotations);combinedIdentity=reference.combinedIdentity;
+                lowerBounds=reference.lowerBounds.clone();upperBounds=reference.upperBounds.clone();
+            } else {
             eigen=new double[n];residual=new int[n];
             List<String> sorted=new ArrayList<>(levels);names=new ArrayList<>();names.add("additive:"+pedigreeGroup);
             for(String level:sorted)names.add("residual:"+level);
@@ -171,10 +184,12 @@ final class QPooledPedigreeModel {
                     lowerBounds[index]+=shift;upperBounds[index]+=shift;names.set(index,"total:"+pedigreeGroup);
                 }
             }
+            }
             for(int j=0;j<p;j++){double[] column=new double[n];for(int i=0;i<n;i++)column[i]=q[i][j];column=rotate(column);for(int i=0;i<n;i++)q[i][j]=column[i];}
             qFlat=new double[Math.multiplyExact(n,p)];for(int i=0;i<n;i++)System.arraycopy(q[i],0,qFlat,i*p,p);
             requireIdentifiableCovariance();
         }
+        Geometry conditioned(double[][] selected) { return new Geometry(mask,selected,this); }
         private void requireIdentifiableCovariance() {
             int count=names.size();double[][][] projected=new double[count][p][p];double[][] gram=new double[count][count];double[] rawNorm=new double[count];
             for(int i=0;i<n;i++) {

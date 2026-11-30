@@ -69,6 +69,10 @@ public final class QeQTLCommandLine {
         VALUE_OPTIONS.put("--pedigree-group", "pedigree_group");
         VALUE_OPTIONS.put("--trait-positions", "trait_positions");
         VALUE_OPTIONS.put("--mixed-cis-window", "mixed_cis_window");
+        VALUE_OPTIONS.put("--conditional-p", "conditional_p");
+        VALUE_OPTIONS.put("--conditional-max-signals", "conditional_max_signals");
+        VALUE_OPTIONS.put("--conditional-cache-mb", "conditional_cache_mb");
+        VALUE_OPTIONS.put("--conditional-traits", "conditional_traits");
         VALUE_OPTIONS.put("--genotype-format", "genotype_format");
         VALUE_OPTIONS.put("--expression-format", "expression_format");
         VALUE_OPTIONS.put("--genotype-model", "genotype_model");
@@ -125,7 +129,7 @@ public final class QeQTLCommandLine {
         "genotype_file", "expression_file", "covariate_file", "cohort_model", "output_file", "family_file", "pedigree_file", "relationship_matrix",
         "cache_dir", "cache_report", "checkpoint_dir", "profile_output", "variant_qc_output",
         "variant_qc_checkpoint", "variant_index", "regions_file", "missingness_qc_output",
-        "variant_sets", "set_audit_output", "trait_positions", "mixed_null_cache_dir");
+        "variant_sets", "set_audit_output", "trait_positions", "mixed_null_cache_dir", "conditional_traits");
 
     private QeQTLCommandLine() { }
 
@@ -211,6 +215,8 @@ public final class QeQTLCommandLine {
                 config.set("simplify_output", "true");
             } else if ("--rsq-only".equals(argument)) {
                 config.set("rsq_only", "true");
+            } else if ("--conditional-cis".equals(argument)) {
+                config.set("conditional_cis", "true");
             } else if ("--validate-only".equals(argument)) {
                 config.set("validate_only", "true");
             } else if ("--preprocess-only".equals(argument)) {
@@ -322,6 +328,11 @@ public final class QeQTLCommandLine {
               --residual-group-column NAME     Separate fitted residual variance per group
               --pedigree-group VALUE           Group with pedigree covariance (others independent)
               --trait-positions FILE           ID/CHROM/POS TSV, positions are 1-based
+              --conditional-cis                Forward/backward conditional cis signal selection
+              --conditional-p P                Nominal entry/retention P (default: 5e-8)
+              --conditional-max-signals N       Safety cap, reported incomplete when reached (default: 20)
+              --conditional-cache-mb N          Per-trait rotated genotype cache budget (default: 256)
+              --conditional-traits FILE         Exact trait IDs to analyze, one per line
               --mixed-cis-window BP            Restrict block score tests to this cis radius
               --factor-covariates LIST         Force numeric-looking variables to be categorical
               --genotype-id-column NAME        Covariate column containing genotype sample IDs

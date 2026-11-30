@@ -1065,7 +1065,8 @@ public class QeQTLAnalysis implements IJobOwner
 			if(config.getMixedNullFitter().equals("pedigree-block")) {
 				QPooledPedigreeModel pooled=QPooledPedigreeModel.create(config,covariateModel,covariates,retainedCovariateRows,canonicalSampleIds);
 				if(config.getValidateOnly()){QPooledScoreRunner.validate(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder());return;}
-				QPooledScoreRunner.run(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts);
+				if(config.getConditionalCis())QPooledConditionalRunner.run(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts);
+				else QPooledScoreRunner.run(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts);
 				return;
 			}
 			if (dynamicTraitPatterns)

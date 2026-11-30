@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add opt-in pooled pedigree-block conditional cis selection with forward
+  scans, refitted backward checks, separate conditional and joint estimates,
+  bounded genotype reuse and signature-checked per-phenotype resume. Existing
+  marginal modes retain their defaults. See the [conditional cis guide](docs/CONDITIONAL_CIS.md).
+
 ## [1.9.3.3](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.3) — 2026-11-29
 
 - Compact fully committed retained pooled score/audit checkpoint parts into
