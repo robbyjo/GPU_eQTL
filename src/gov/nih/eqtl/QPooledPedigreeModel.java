@@ -223,11 +223,19 @@ final class QPooledPedigreeModel {
             for(double[] input:inputs)if(input.length!=n)throw new IllegalArgumentException("Genotype rotation dimensions differ");
             try(var algebra=SpectralLinearAlgebra.open()) {
                 if(!engine.equals(algebra.identity()))throw new IllegalStateException("Pooled rotation engine changed");
+                // Finish small, disjoint pedigree blocks while each predictor row
+                // is hot in cache. Keep every individual dot product in its original
+                // order; only the traversal across independent rows/blocks changes.
+                for(int a=0;a<inputs.length;a++) {
+                    double[] input=inputs[a],output=result[a];
+                    for(Rotation block:rotations) {
+                        int[] rows=block.rows;int m=rows.length;if(m>=16)continue;
+                        for(int j=0;j<m;j++){double value=0;for(int i=0;i<m;i++)value+=input[rows[i]]*block.vectors[i*m+j];output[rows[j]]=value;}
+                    }
+                }
                 for(Rotation block:rotations) {
                     int m=block.rows.length;
-                    if(m<16) {
-                        for(int a=0;a<inputs.length;a++)for(int j=0;j<m;j++){double value=0;for(int i=0;i<m;i++)value+=inputs[a][block.rows[i]]*block.vectors[i*m+j];result[a][block.rows[j]]=value;}
-                    } else {
+                    if(m>=16) {
                         double[] selected=new double[Math.multiplyExact(inputs.length,m)];
                         for(int a=0;a<inputs.length;a++)for(int i=0;i<m;i++)selected[a*m+i]=inputs[a][block.rows[i]];
                         double[] rotated=algebra.multiply(selected,false,block.vectors,false,inputs.length,m,m);
