@@ -59,6 +59,11 @@ class QPooledConditionalTest {
         }
         var resumed=QPooledConditionalRunner.select("synthetic",geometry,y,locus,-7.301029995663981,20,null,directory);
         assertEquals(selected.selected(),resumed.selected());assertEquals(selected.trace(),resumed.trace());
+        assertTrue(resumed.jointFit().reused);
+        var rebuilt=QPooledConditionalRunner.select("synthetic",geometry,y,locus,-7.301029995663981,20,null,directory,true);
+        assertFalse(rebuilt.jointFit().reused);assertEquals(selected.selected(),rebuilt.selected());
+        assertArrayEquals(selected.jointFit().variance,rebuilt.jointFit().variance,0);
+        assertTrue(QPooledConditionalRunner.select("synthetic",geometry,y,locus,-7.301029995663981,20,null,directory).jointFit().reused);
     }
     private static double[][] covariance(QPooledPedigreeModel.Fit fit,QPooledPedigreeModelTest.Data d,org.jlinalg.pedigree.Pedigree pedigree) {
         double[][] v=new double[96][96];
@@ -81,6 +86,8 @@ class QPooledConditionalTest {
     @Test void conditionalSettingsAreExplicitAndValidated()throws Exception {
         for(String[] args:List.of(new String[]{"--conditional-cis"},new String[]{"--conditional-p","0"},new String[]{"--conditional-max-signals","0"},new String[]{"--conditional-cache-mb","-1"}))
             assertThrows(IllegalArgumentException.class,()->QeQTLCommandLine.parse(args));
+        var invalid=new QeQTLAnalysisConfig(Map.of("conditional_cis","treu"));
+        assertThrows(IllegalArgumentException.class,invalid::requireSupportedAnalysisModel);
     }
     @Test void conditionalCudaProductsMatchScalar()throws Exception{checkBackend(new gov.nih.gpu.cuda.CudaGpuBackend());}
     @Test void conditionalOpenClProductsMatchScalar()throws Exception{checkBackend(new gov.nih.gpu.opencl.JoclGpuBackend());}

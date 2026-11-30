@@ -19,6 +19,8 @@ final class QPooledScoreRunner {
     private static final String AUDIT="Trait\tN\tRank\tCohortN\tTestedVariants\tDegenerateVariants\tStatus\tVarianceComponents\tREMLLogLik\tMaxProjectedScore\tIdentityReduction";
     static void validate(QeQTLAnalysisConfig config,QPooledPedigreeModel model,QMatrixRowSource genotypes,int[] genotypeColumns,
         QMatrixRowSource traits,int[] traitColumns)throws Exception {
+        boolean conditional=config.getConditionalCis();
+        Set<String> requested=conditional?QPooledConditionalRunner.readRequested(config.getConditionalTraitsFilename()):null,found=new HashSet<>();
         CisIndex cis=null;
         if(config.getTraitPositionsFilename()!=null) {
             List<String> ids=new ArrayList<>();
@@ -27,11 +29,15 @@ final class QPooledScoreRunner {
         }
         try(var reader=traits.open(traitColumns)) {
             QMatrixRowSource.Block row;while((row=reader.readBlock(1))!=null) {
-                String id=row.rowIds()[0];requireTsv(id);if(cis!=null)cis.rows(id);
+                String id=row.rowIds()[0];requireTsv(id);
+                if(conditional)QPooledConditionalRunner.requireDelimited(id);
+                if(requested!=null){if(!requested.contains(id))continue;found.add(id);}
+                if(cis!=null)cis.rows(id);
                 int[] mask=observedMask(row.values()[0],id);
                 try{model.geometry(mask);}catch(QPooledPedigreeModel.Unestimable error){if(!config.getSkipUnestimableTraits())throw error;}
             }
         }
+        QPooledConditionalRunner.requireRequestedFound(requested,found);
         System.out.println("Pooled alignment, pedigree, observed-mask rank/DF, covariance identifiability and cis metadata validated; no fit or scan.");
     }
     private static int[] observedMask(double[] complete,String id) {

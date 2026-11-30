@@ -119,7 +119,7 @@ public class QeQTLAnalysisConfig {
         if(!java.util.Set.of("legacy","pedigree-block").contains(value))throw new IllegalArgumentException("mixed-null-fitter must be legacy or pedigree-block");
         return value;
     }
-    public boolean getConditionalCis(){return Boolean.parseBoolean(mIni.getOrDefault("conditional_cis","false"));}
+    public boolean getConditionalCis(){String v=mIni.getOrDefault("conditional_cis","false");if(!v.equalsIgnoreCase("true")&&!v.equalsIgnoreCase("false"))throw new IllegalArgumentException("conditional_cis must be true or false");return Boolean.parseBoolean(v);}
     public double getConditionalP(){double v=Double.parseDouble(mIni.getOrDefault("conditional_p","5e-8"));if(!Double.isFinite(v)||v<=0||v>1)throw new IllegalArgumentException("conditional-p must be in (0,1]");return v;}
     public int getConditionalMaxSignals(){int v=Integer.parseInt(mIni.getOrDefault("conditional_max_signals","20"));if(v<1||v>1000)throw new IllegalArgumentException("conditional-max-signals must be 1..1000");return v;}
     public long getConditionalCacheBytes(){long v=Long.parseLong(mIni.getOrDefault("conditional_cache_mb","256"));if(v<0)throw new IllegalArgumentException("conditional-cache-mb must be nonnegative");return Math.multiplyExact(v,1048576L);}

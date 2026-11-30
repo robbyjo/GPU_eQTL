@@ -46,6 +46,10 @@ associations appear only after joint conditioning. Never filter the genotype
 candidate input to marginally significant variants: secondary signals can have
 weak marginal associations.
 
+`--validate-only` checks the requested-ID list, exact cis metadata and observed-mask
+model geometry without fitting nulls or creating conditional checkpoints. For INI
+configuration, `conditional_cis` accepts only `true` or `false`.
+
 The mode currently requires `--mixed-model score`,
 `--mixed-null-fitter pedigree-block`, explicit paired cis-position/window
 arguments, `--mixed-trait-batch-size 1` and FP64. Use `--conditional-p` for

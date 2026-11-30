@@ -64,7 +64,7 @@ final class QPooledConditionalRunner {
                     try {
                         var geometry=model.geometry(mask);
                         Locus locus=new CachedLocus(raw,rows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,config.getConditionalCacheBytes());
-                        Selection selection=select(trait,geometry,y,locus,Math.log10(config.getConditionalP()),config.getConditionalMaxSignals(),pool,nulls);
+                        Selection selection=select(trait,geometry,y,locus,Math.log10(config.getConditionalP()),config.getConditionalMaxSignals(),pool,nulls,config.getRebuildCache());
                         double[][] joint=jointEffects(geometry,y,locus,selection);
                         if(!results.isComplete(t))results.writeBlock(t,w->{
                             for(int k=0;k<selection.finalTests.size();k++) {
@@ -86,7 +86,7 @@ final class QPooledConditionalRunner {
                 System.out.println("Conditional cis "+trait+": "+report.strip());
             }
             if(reader.readBlock(1)!=null)throw new IOException("Conditional trait source grew");
-            if(requested!=null&&!found.equals(requested)){Set<String> missing=new TreeSet<>(requested);missing.removeAll(found);throw new IOException("Requested conditional trait IDs absent: "+missing.size());}
+            requireRequestedFound(requested,found);
             if(!signature.equals(QMixedModelRunner.signature(config,genotypeColumns,traitColumns,ALGORITHM+";"+model.engine()+";"+QMixedModelRunner.execution(contexts))))throw new IOException("Conditional inputs changed");
             audits.assemble(Path.of(out+".conditional.tsv"),AUDIT);results.assemble(out,HEADER);
             if(config.getKeepCheckpoints()){audits.compactCompleted();results.compactCompleted();}
@@ -94,12 +94,15 @@ final class QPooledConditionalRunner {
         }
     }
     static Selection select(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls)throws Exception {
+        return select(trait,base,y,locus,cutoff,maximum,pool,nulls,false);
+    }
+    static Selection select(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls,boolean rebuild)throws Exception {
         List<Integer> selected=new ArrayList<>();Map<Integer,Double> forward=new HashMap<>();Map<Integer,Integer> order=new HashMap<>();
         Map<String,QPooledPedigreeModel.Fit> fits=new LinkedHashMap<>(16,.75f,true);
         Set<String> visited=new HashSet<>();visited.add("[]");StringJoiner trace=new StringJoiner(";");int[] requested={0};int scans=0,sequence=0;
         String status="complete";double remaining=0;
         while(true) {
-            var fit=fit(trait,base,y,locus,selected,fits,nulls,requested);
+            var fit=fit(trait,base,y,locus,selected,fits,nulls,requested,rebuild);
             Hit best=scan(locus,selected,fit,pool);scans++;remaining=best==null?0:best.association.log10P();
             if(best==null||remaining>cutoff)break;
             if(selected.size()>=maximum){status="limit-reached";break;}
@@ -109,7 +112,7 @@ final class QPooledConditionalRunner {
                 Hit worst=null;
                 for(int index:selected) {
                     List<Integer> other=new ArrayList<>(selected);other.remove(Integer.valueOf(index));
-                    var reduced=fit(trait,base,y,locus,other,fits,nulls,requested);
+                    var reduced=fit(trait,base,y,locus,other,fits,nulls,requested,rebuild);
                     double[] g=locus.rotated(index,1)[0];var a=reduced.score(g,reduced.products(g));
                     if(!a.status().equals("ok")||a.log10P()>cutoff) {
                         Hit hit=new Hit(index,a,reduced);
@@ -124,17 +127,17 @@ final class QPooledConditionalRunner {
         List<Hit> finalTests=new ArrayList<>();
         for(int index:selected) {
             List<Integer> other=new ArrayList<>(selected);other.remove(Integer.valueOf(index));
-            var reduced=fit(trait,base,y,locus,other,fits,nulls,requested);double[] g=locus.rotated(index,1)[0];
+            var reduced=fit(trait,base,y,locus,other,fits,nulls,requested,rebuild);double[] g=locus.rotated(index,1)[0];
             finalTests.add(new Hit(index,reduced.score(g,reduced.products(g)),reduced));
         }
-        var joint=selected.isEmpty()?null:fit(trait,base,y,locus,selected,fits,nulls,requested);
+        var joint=selected.isEmpty()?null:fit(trait,base,y,locus,selected,fits,nulls,requested,rebuild);
         return new Selection(List.copyOf(selected),List.copyOf(finalTests),Map.copyOf(forward),Map.copyOf(order),status,remaining,requested[0],scans,trace.toString(),joint);
     }
-    private static QPooledPedigreeModel.Fit fit(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,List<Integer> selected,Map<String,QPooledPedigreeModel.Fit> fits,Path nulls,int[] requested)throws Exception {
+    private static QPooledPedigreeModel.Fit fit(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,List<Integer> selected,Map<String,QPooledPedigreeModel.Fit> fits,Path nulls,int[] requested,boolean rebuild)throws Exception {
         String key=selected.toString();var old=fits.get(key);if(old!=null)return old;
         double[][] conditioning=new double[selected.size()][];for(int j=0;j<conditioning.length;j++)conditioning[j]=locus.raw(selected.get(j));
         var geometry=selected.isEmpty()?base:base.conditioned(conditioning);
-        var fit=nulls==null?geometry.fit(y):QPooledNullCache.fit(geometry,y,trait,nulls,false);requested[0]++;
+        var fit=nulls==null?geometry.fit(y):QPooledNullCache.fit(geometry,y,trait,nulls,rebuild);requested[0]++;
         fits.put(key,fit);if(fits.size()>64)fits.remove(fits.keySet().iterator().next());return fit;
     }
     private static Hit scan(Locus locus,List<Integer> selected,QPooledPedigreeModel.Fit fit,GpuContextPool pool)throws Exception {
@@ -195,11 +198,14 @@ final class QPooledConditionalRunner {
         double mean=0;for(double v:g)mean+=v;mean/=g.length;for(int i=0;i<g.length;i++)g[i]-=mean;return g;
     }
     private static int[] observedMask(double[] y){for(double v:y)if(Double.isInfinite(v))throw new IllegalArgumentException("Infinite conditional trait");return java.util.stream.IntStream.range(0,y.length).filter(i->!QMissingnessScan.isMissing(y[i])).toArray();}
-    private static Set<String> readRequested(String filename)throws IOException {
+    static Set<String> readRequested(String filename)throws IOException {
         if(filename==null)return null;Set<String> ids=new HashSet<>();for(String id:Files.readAllLines(Path.of(filename),StandardCharsets.UTF_8)){requireDelimited(id);if(id.isBlank()||!ids.add(id))throw new IOException("Blank or duplicate requested conditional trait");}if(ids.isEmpty())throw new IOException("Empty requested conditional trait file");return ids;
     }
     private static String maskHash(int[] mask,String[] ids,int[] columns)throws Exception {MessageDigest digest=MessageDigest.getInstance("SHA-256");for(int i:mask){digest.update(ids[columns[i]].getBytes(StandardCharsets.UTF_8));digest.update((byte)0);}return HexFormat.of().formatHex(digest.digest());}
-    private static void requireDelimited(String id){if(id.contains("\t")||id.contains("\r")||id.contains("\n")||id.contains(";"))throw new IllegalArgumentException("Conditional ID contains an output delimiter");}
+    static void requireDelimited(String id){if(id.contains("\t")||id.contains("\r")||id.contains("\n")||id.contains(";"))throw new IllegalArgumentException("Conditional ID contains an output delimiter");}
+    static void requireRequestedFound(Set<String> requested,Set<String> found)throws IOException {
+        if(requested!=null&&!found.equals(requested)){Set<String> missing=new TreeSet<>(requested);missing.removeAll(found);throw new IOException("Requested conditional trait IDs absent: "+missing.size());}
+    }
     private static String clean(String value){return value.replace('\t',' ').replace('\r',' ').replace('\n',' ');}
     private static String csv(String value){return "\""+value.replace("\"","\"\"")+"\"";}
     private static FileLock acquire(FileChannel channel)throws IOException {try{FileLock lock=channel.tryLock();if(lock==null)throw new IOException("Conditional checkpoint already owned");return lock;}catch(OverlappingFileLockException error){throw new IOException("Conditional checkpoint already owned",error);}}

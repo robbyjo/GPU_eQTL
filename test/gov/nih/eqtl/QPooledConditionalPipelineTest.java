@@ -11,17 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class QPooledConditionalPipelineTest {
     @Test void selectedSignalsAuditStreamingAndResumeAreStable(@TempDir Path root)throws Exception {
-        var d=QPooledPedigreeModelTest.data();StringBuilder g=new StringBuilder("ID"),y=new StringBuilder("ID");
-        for(String id:d.ids()){g.append(',').append(id);y.append(',').append(id);}
-        double[][] predictors=new double[4][96];Random random=new Random(20261130);
-        for(int i=0;i<96;i++){predictors[0][i]=random.nextInt(3);predictors[1][i]=random.nextInt(3);predictors[2][i]=predictors[0][i];predictors[3][i]=1;}
-        String[] names={"1:100:A:G","1:200:A:C","1:101:A:G","2:100:G:C"};
-        for(int a=0;a<predictors.length;a++){g.append('\n').append(names[a]);for(double v:predictors[a])g.append(',').append(v);}
-        for(String name:List.of("full.1","missing.1")){y.append('\n').append(name);for(int i=0;i<96;i++){y.append(',');if(name.equals("missing.1")&&(i==7||i==52))continue;y.append(3*predictors[0][i]+2*predictors[1][i]+.3*d.y()[i]);}}
-        Files.writeString(root.resolve("g.csv"),g.append('\n'));Files.writeString(root.resolve("y.csv"),y.append('\n'));
-        Files.writeString(root.resolve("pos.tsv"),"ID\tCHROM\tPOS\nfull.1\t1\t150\nmissing.1\t1\t150\n");
-        var args=new ArrayList<>(List.of("--conditional-cis","--genotype",root.resolve("g.csv").toString(),"--expression",root.resolve("y.csv").toString(),"--output",root.resolve("out.csv").toString(),"--covariates",QPooledPedigreeModelTest.ROOT.resolve("data.csv").toAbsolutePath().toString(),"--genotype-id-column","ID","--expression-id-column","ID","--fixed-covariates","WHI,CARDIA,x,FHS_batch,WHI_x2,CARDIA_year2","--pedigree",QPooledPedigreeModelTest.ROOT.resolve("pedigree.tsv").toAbsolutePath().toString(),"--mixed-model","score","--mixed-null-fitter","pedigree-block","--residual-group-column","Group","--pedigree-group","FHS","--trait-missing","pattern","--predictor-missing","error","--reml-max-iterations","1000","--trait-positions",root.resolve("pos.tsv").toString(),"--mixed-cis-window","100","--keep-checkpoints","--genotype-block-rows","2"));
-        var config=QeQTLCommandLine.parse(args.toArray(String[]::new)).config();run(config);
+        var config=config(root);run(config);
         var invalid=new QeQTLAnalysisConfig(config.asMap());invalid.set("threshold","pval 1e-4");assertThrows(IllegalArgumentException.class,invalid::requireSupportedAnalysisModel);
         invalid=new QeQTLAnalysisConfig(config.asMap());invalid.set("precision","fp32");assertThrows(IllegalArgumentException.class,invalid::requireSupportedAnalysisModel);
         invalid=new QeQTLAnalysisConfig(config.asMap());invalid.set("mixed_trait_batch_size","2");assertThrows(IllegalArgumentException.class,invalid::requireSupportedAnalysisModel);
@@ -36,6 +26,32 @@ class QPooledConditionalPipelineTest {
         assertArrayEquals(original,Files.readAllBytes(root.resolve("stream.csv")));
         Files.writeString(root.resolve("requested.txt"),"unknown.1\n");config.set("conditional_traits",root.resolve("requested.txt").toString());config.set("output_file",root.resolve("unknown.csv").toString());
         assertThrows(java.io.IOException.class,()->run(config));assertFalse(Files.exists(root.resolve("unknown.csv")));
+    }
+    @Test void validateOnlyChecksRequestedTraitsWithoutAnalysisState(@TempDir Path root)throws Exception {
+        var config=config(root);config.set("validate_only","true");
+        Path requested=root.resolve("requested.txt");config.set("conditional_traits",requested.toString());
+        assertThrows(java.io.IOException.class,()->run(config));
+        for(String invalid:List.of("", "\n", "full.1\nfull.1\n", "unknown.1\n")) {
+            Files.writeString(requested,invalid);
+            assertThrows(java.io.IOException.class,()->run(config),invalid);
+        }
+        Files.writeString(requested,"missing.1\n");run(config);
+        assertFalse(Files.exists(root.resolve("out.csv")));
+        assertFalse(Files.exists(root.resolve("out.csv.conditional-checkpoint")));
+        assertFalse(Files.exists(root.resolve("out.csv.conditional-cache")));
+    }
+    private QeQTLAnalysisConfig config(Path root)throws Exception {
+        var d=QPooledPedigreeModelTest.data();StringBuilder g=new StringBuilder("ID"),y=new StringBuilder("ID");
+        for(String id:d.ids()){g.append(',').append(id);y.append(',').append(id);}
+        double[][] predictors=new double[4][96];Random random=new Random(20261130);
+        for(int i=0;i<96;i++){predictors[0][i]=random.nextInt(3);predictors[1][i]=random.nextInt(3);predictors[2][i]=predictors[0][i];predictors[3][i]=1;}
+        String[] names={"1:100:A:G","1:200:A:C","1:101:A:G","2:100:G:C"};
+        for(int a=0;a<predictors.length;a++){g.append('\n').append(names[a]);for(double v:predictors[a])g.append(',').append(v);}
+        for(String name:List.of("full.1","missing.1")){y.append('\n').append(name);for(int i=0;i<96;i++){y.append(',');if(name.equals("missing.1")&&(i==7||i==52))continue;y.append(3*predictors[0][i]+2*predictors[1][i]+.3*d.y()[i]);}}
+        Files.writeString(root.resolve("g.csv"),g.append('\n'));Files.writeString(root.resolve("y.csv"),y.append('\n'));
+        Files.writeString(root.resolve("pos.tsv"),"ID\tCHROM\tPOS\nfull.1\t1\t150\nmissing.1\t1\t150\n");
+        var args=new ArrayList<>(List.of("--conditional-cis","--genotype",root.resolve("g.csv").toString(),"--expression",root.resolve("y.csv").toString(),"--output",root.resolve("out.csv").toString(),"--covariates",QPooledPedigreeModelTest.ROOT.resolve("data.csv").toAbsolutePath().toString(),"--genotype-id-column","ID","--expression-id-column","ID","--fixed-covariates","WHI,CARDIA,x,FHS_batch,WHI_x2,CARDIA_year2","--pedigree",QPooledPedigreeModelTest.ROOT.resolve("pedigree.tsv").toAbsolutePath().toString(),"--mixed-model","score","--mixed-null-fitter","pedigree-block","--residual-group-column","Group","--pedigree-group","FHS","--trait-missing","pattern","--predictor-missing","error","--reml-max-iterations","1000","--trait-positions",root.resolve("pos.tsv").toString(),"--mixed-cis-window","100","--keep-checkpoints","--genotype-block-rows","2"));
+        return QeQTLCommandLine.parse(args.toArray(String[]::new)).config();
     }
     private void run(QeQTLAnalysisConfig config)throws Exception {
         QeQTLAnalysis.config=config;QeQTLAnalysis.profiler=new QeQTLProfiler(false);QeQTLAnalysis.gpuPrecision=GpuPrecision.FP64;
