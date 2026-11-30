@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.9.3.6](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.6) — 2026-11-30
 
 - Add opt-in `--conditional-backward final` for a forward pass followed by
   exact backward refinement and a fresh stopping scan after removals. It
