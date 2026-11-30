@@ -1,0 +1,609 @@
+{
+  "version": "1.9.3.5",
+  "verified_utc": "2026-11-30T19:32:44.7909316+00:00",
+  "source_pr": {
+    "reviewed_head": "a2dd33c25b929e09cf9cb77fbb372823dbfd48c7",
+    "base": "d8b8bcac8e30afc24de2b665c08d4e167ce95285",
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/64",
+    "merged_commit": "39a2492d4fef558d12dff214a78a4357eaa4c5f8",
+    "review": "Reviewed all six PR files. Only production change is traversal across independent small pedigree rotations and predictors. Disjoint blocks retain each original FP64 dot-product operand and summation order. Large BLAS operations and scientific/cache identities unchanged. No review fix required.",
+    "number": 64,
+    "required_ci": [
+      {
+        "name": "Maven tests (Java 17)",
+        "head_sha": "a2dd33c25b929e09cf9cb77fbb372823dbfd48c7",
+        "conclusion": "success",
+        "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/46489908497/job/142099381294"
+      }
+    ]
+  },
+  "release_pr": {
+    "required_ci": [
+      {
+        "name": "Maven tests (Java 17)",
+        "head_sha": "82e86a4f6c7164fdac3d069c825f461b6f4f4d55",
+        "conclusion": "success",
+        "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/46494916321/job/142117107146"
+      }
+    ],
+    "merged_commit": "d3beb49cee4e180142b31a288625fea846b648e3",
+    "head": "82e86a4f6c7164fdac3d069c825f461b6f4f4d55",
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/65",
+    "number": 65
+  },
+  "annotated_tag": {
+    "name": "v1.9.3.5",
+    "target_commit": "82e86a4f6c7164fdac3d069c825f461b6f4f4d55",
+    "merged_tree_matches_package": true,
+    "tag_object": "b24bb5a4b383f079b7381bfa8f97dbb1f6b6ef5d"
+  },
+  "package": {
+    "version": "1.9.3.5",
+    "source_commit": "82e86a4f6c7164fdac3d069c825f461b6f4f4d55",
+    "jar_bytes": 150864512,
+    "jar_sha256": "3c752382ba40d61657644d62f5397f373d5409bb42185e0a36ec06256f76f70a",
+    "tests": {
+      "tests": 308,
+      "skipped": 5,
+      "failures": 0,
+      "errors": 0,
+      "passed": 303
+    },
+    "packaged_license_files": 9,
+    "dependency_namespace_files": {
+      "org/jlinalg/": 1098,
+      "jdistlib/": 933
+    },
+    "bundled_openblas_platforms": [
+      "windows-x86_64",
+      "linux-x86_64",
+      "linux-arm64",
+      "macosx-x86_64",
+      "macosx-arm64"
+    ],
+    "engine_class_sha256": "ff5b3f2a1008d902c09a721f2b6ffb992c6c60652ae50a12db5320e420ee5f16",
+    "java_class_major": 61,
+    "manifest_clean": true,
+    "backend_smoke": true,
+    "cuda_jni_payloads": [
+      {
+        "entry": "lib/libJCudaDriver-12.6.0-linux-x86_64.so",
+        "bytes": 1201712,
+        "sha256": "fdc3b4b4fca4f0fab54ff12c0b4d6ad1c5e8d55015b4950834c705e5db301255",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCudaDriver-12.6.0-windows-x86_64.dll",
+        "bytes": 453120,
+        "sha256": "4499dbe4ff61e20950a7c57e246d2ac79e9c7449087bf4e522f384c0be576ae2",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCudaRuntime-12.6.0-linux-x86_64.so",
+        "bytes": 1037872,
+        "sha256": "710738a34ac2e1bc35879b55989b7f7661a36b0e821840399d16940a91d888e4",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCudaRuntime-12.6.0-windows-x86_64.dll",
+        "bytes": 477696,
+        "sha256": "83bdfb8d88a7bdf147162b72123842a1957b469984746770ced37ccd6975a8af",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJNvrtc-12.6.0-linux-x86_64.so",
+        "bytes": 88648,
+        "sha256": "1c5a7926684e5af45f6e1280bab41d50735500db2a61cd59f58ab3520e93960c",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JNvrtc-12.6.0-windows-x86_64.dll",
+        "bytes": 137728,
+        "sha256": "7475cc1b76fcb13fda6e8aa3343c3d9a067913051e781dc60b9805cfeaea38f5",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJNvPTXCompiler-12.6.0-linux-x86_64.so",
+        "bytes": 24063816,
+        "sha256": "6bce6925256b2456ab9521372a3a6ae76438488d0394dd467e32f3c0a32efa18",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JNvPTXCompiler-12.6.0-windows-x86_64.dll",
+        "bytes": 20139008,
+        "sha256": "493036fd54a6c8e0ba9cfd512fa0db4e5ec7549d1dfd484d390c61aff2af2442",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCublas-12.6.0-linux-x86_64.so",
+        "bytes": 232240,
+        "sha256": "12ea4fd8365a9378ae339e22f14cd404b0ea053ac73a38764dd93a7765779ea3",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCublas-12.6.0-windows-x86_64.dll",
+        "bytes": 256000,
+        "sha256": "505869eb22765ec8008281d6c769ce2f780f431f826eb807cc629a6edc5c462f",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCublas2-12.6.0-linux-x86_64.so",
+        "bytes": 1614384,
+        "sha256": "990b2129e540a7f93d0776799d48659dc85e4f7f5bfb6473d0c8369ef8126c32",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCublas2-12.6.0-windows-x86_64.dll",
+        "bytes": 897024,
+        "sha256": "b6b96ecd19889c90d95b7b4758ec4a267dbf6a38785b2f7ff1f701dff5cf7e46",
+        "x86_64_verified": true
+      }
+    ],
+    "maven_test_jvm": {
+      "java.version": "21.0.4",
+      "java.vendor": "Eclipse Adoptium",
+      "java.home": "C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.4.7-hotspot"
+    },
+    "backend_smoke_jvm": "java version \"25\" 2025-09-16 LTS\nJava(TM) SE Runtime Environment (build 25+37-LTS-3491)\nJava HotSpot(TM) 64-Bit Server VM (build 25+37-LTS-3491, mixed mode, sharing)"
+  },
+  "packaged_tests": {
+    "java_vendor": "Oracle Corporation",
+    "failures": 0,
+    "optional_aborted": 5,
+    "passed": 303,
+    "production_classes_from_exact_release_jar": true,
+    "errors": 0,
+    "java_version": "25",
+    "tests": 308
+  },
+  "qualification": {
+    "version": "1.9.3.5",
+    "jar_sha256": "3c752382ba40d61657644d62f5397f373d5409bb42185e0a36ec06256f76f70a",
+    "runtime": "C:\\Program Files\\Java\\jdk-25\\bin\\java.exe",
+    "conditional_cases": [
+      {
+        "backend": "cpu",
+        "engine": "java",
+        "rows": 4,
+        "sample_counts": [
+          96,
+          94
+        ],
+        "resume_and_stream_bytes_equal": true
+      },
+      {
+        "backend": "cpu",
+        "engine": "openblas",
+        "rows": 4,
+        "sample_counts": [
+          96,
+          94
+        ],
+        "resume_and_stream_bytes_equal": true
+      },
+      {
+        "backend": "cuda",
+        "engine": "openblas",
+        "rows": 4,
+        "sample_counts": [
+          96,
+          94
+        ],
+        "resume_and_stream_bytes_equal": true
+      },
+      {
+        "backend": "opencl",
+        "engine": "openblas",
+        "rows": 4,
+        "sample_counts": [
+          96,
+          94
+        ],
+        "resume_and_stream_bytes_equal": true
+      }
+    ],
+    "prior_v1934_conditional": [
+      {
+        "backend": "cpu",
+        "engine": "java",
+        "fresh_bytes_equal": true,
+        "prior_checkpoint_resume_bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "cpu",
+        "engine": "openblas",
+        "fresh_bytes_equal": true,
+        "prior_checkpoint_resume_bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "cuda",
+        "engine": "openblas",
+        "fresh_bytes_equal": true,
+        "prior_checkpoint_resume_bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "opencl",
+        "engine": "openblas",
+        "fresh_bytes_equal": true,
+        "prior_checkpoint_resume_bytes_equal": true,
+        "immutable_state_unchanged": true
+      }
+    ],
+    "dense_gls_oracle": "Exact-JAR JUnit QPooledConditionalTest, separately recorded",
+    "audit_recovery": true,
+    "corrupt_checkpoint_rejected": true,
+    "changed_parameters_rejected": true,
+    "explicit_cap_empty_subset": true,
+    "validation_guards": true,
+    "marginal_prior_v1934_compatibility": [
+      {
+        "backend": "cpu",
+        "engine": "java",
+        "batch": 1,
+        "rows": 8,
+        "bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "cpu",
+        "engine": "java",
+        "batch": 3,
+        "rows": 8,
+        "bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "cpu",
+        "engine": "openblas",
+        "batch": 1,
+        "rows": 8,
+        "bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "cpu",
+        "engine": "openblas",
+        "batch": 3,
+        "rows": 8,
+        "bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "cuda",
+        "engine": "openblas",
+        "batch": 1,
+        "rows": 8,
+        "bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "cuda",
+        "engine": "openblas",
+        "batch": 3,
+        "rows": 8,
+        "bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "opencl",
+        "engine": "openblas",
+        "batch": 1,
+        "rows": 8,
+        "bytes_equal": true,
+        "immutable_state_unchanged": true
+      },
+      {
+        "backend": "opencl",
+        "engine": "openblas",
+        "batch": 3,
+        "rows": 8,
+        "bytes_equal": true,
+        "immutable_state_unchanged": true
+      }
+    ]
+  },
+  "hardware": {
+    "cuda_compute_capability": "7.5",
+    "cuda_driver_api": "13.5",
+    "cuda_runtime": "12.6",
+    "cross_backend_cli_numeric_tolerance": 2E-06,
+    "independent_dense_gls_beta_se_tolerance": 2E-07,
+    "product_absolute_tolerance": 2E-09,
+    "os": "Windows 11 x64",
+    "opencl": "NVIDIA OpenCL via JOCL 2.0.6",
+    "precision": "FP64",
+    "independent_dense_score_statistic_tolerance": 2E-06,
+    "device": "NVIDIA GeForce RTX 2080",
+    "driver": "621.14",
+    "product_log10p_tolerance": 2E-08,
+    "cpu": "OpenBLAS 0.3.34 and portable Java",
+    "rotation_vector_large_family_tolerance": 2E-12
+  },
+  "release": {
+    "draft": false,
+    "published_at": "2026-11-30T19:30:07Z",
+    "all_three_public_download_hashes_match": true,
+    "prerelease": false,
+    "url": "https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.5",
+    "latest_stable_verified": true,
+    "assets": [
+      {
+        "name": "gpu-eqtl-1.9.3.5-universal.jar",
+        "size": 150864512,
+        "digest": "sha256:3c752382ba40d61657644d62f5397f373d5409bb42185e0a36ec06256f76f70a",
+        "browser_download_url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.3.5/gpu-eqtl-1.9.3.5-universal.jar"
+      },
+      {
+        "name": "RELEASE-MANIFEST.txt",
+        "size": 401,
+        "digest": "sha256:d49e00e647051d1a0bfd33ce8c7a0c022477ab442a9d423e4f61446ac140e841",
+        "browser_download_url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.3.5/RELEASE-MANIFEST.txt"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 97,
+        "digest": "sha256:06b125d6b3a605358cdc3ee26d4ed57ea5edb7668978666de84396c771a9632b",
+        "browser_download_url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.3.5/SHA256SUMS"
+      }
+    ],
+    "id": 463842151
+  },
+  "website": {
+    "workflow_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/46495810295",
+    "conclusion": "success",
+    "verified_utc": "2026-11-30T14:31:04.6295378-05:00",
+    "files": [
+      {
+        "url": "https://robbyjo.github.io/GPU_eQTL/index.html?verify=1796067064",
+        "matches_release_source": true,
+        "file": "index.html",
+        "http_status": 200
+      },
+      {
+        "url": "https://robbyjo.github.io/GPU_eQTL/updates.html?verify=1796067064",
+        "matches_release_source": true,
+        "file": "updates.html",
+        "http_status": 200
+      },
+      {
+        "url": "https://robbyjo.github.io/GPU_eQTL/site.js?verify=1796067064",
+        "matches_release_source": true,
+        "file": "site.js",
+        "http_status": 200
+      },
+      {
+        "url": "https://robbyjo.github.io/GPU_eQTL/site.css?verify=1796067064",
+        "matches_release_source": true,
+        "file": "site.css",
+        "http_status": 200
+      }
+    ],
+    "commit": "d3beb49cee4e180142b31a288625fea846b648e3",
+    "workflow_id": 46495810295
+  },
+  "documentation": {
+    "release_preparation_local_links_and_anchors_checked": 184,
+    "powershell_ast": true,
+    "readme_kept_as_orientation": true,
+    "bash_syntax": true,
+    "git_diff_check": true,
+    "node_syntax": true,
+    "files_checked": 17
+  },
+  "cleanup": {
+    "official_assets_retained": true,
+    "removed_files": 5361.0,
+    "removed_logical_bytes": 430006263.0,
+    "removed": [
+      {
+        "path": ".dependencies/review-pr64/target",
+        "logical_bytes": 13812305,
+        "files": 2663
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/release-build-1.9.3.5",
+        "logical_bytes": 170562294,
+        "files": 2666
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/packaged-temp",
+        "logical_bytes": 2459136,
+        "files": 8
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/rotation-benchmark-classes",
+        "logical_bytes": 12816,
+        "files": 3
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/helper-archive-stage",
+        "logical_bytes": 39526,
+        "files": 7
+      },
+      {
+        "path": ".dependencies/review-pr64/.dependencies/JLinAlg-0.3.6-library.jar",
+        "logical_bytes": 2691140,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/review-pr64/.dependencies/jdistlib-all-0.10.2.jar",
+        "logical_bytes": 43416685,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/JLinAlg-0.3.6-library.jar",
+        "logical_bytes": 2691140,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/jdistlib-all-0.10.2.jar",
+        "logical_bytes": 43416685,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/release-1.9.3.5-public-gpu-eqtl-1.9.3.5-universal.jar",
+        "logical_bytes": 150864512,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/release-1.9.3.5-public-SHA256SUMS",
+        "logical_bytes": 97,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/release-1.9.3.5-public-RELEASE-MANIFEST.txt",
+        "logical_bytes": 401,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/prepare-v1.9.3.5.py",
+        "logical_bytes": 8155,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/qualify-v1.9.3.5.py",
+        "logical_bytes": 10040,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/check-links-v1935.py",
+        "logical_bytes": 1702,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/cleanup-v1.9.3.5.ps1",
+        "logical_bytes": 7240,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/publish-release-1.9.3.5.ps1",
+        "logical_bytes": 6449,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/verify-website-v1.9.3.5.ps1",
+        "logical_bytes": 1270,
+        "files": 1
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.3.5/.dependencies/verify-release-1.9.3.5-package.py",
+        "logical_bytes": 4670,
+        "files": 1
+      }
+    ],
+    "no_active_java_users": true,
+    "unrelated_worktrees_and_root_cleanup_changes_preserved": true,
+    "protected_files": 360,
+    "scientific_inputs_outputs_caches_checkpoints_and_interrupted_evidence_retained": true,
+    "verified_utc": "2026-11-30T14:31:12.2930217-05:00",
+    "protected_hashes_unchanged": true,
+    "no_reparse_points": true,
+    "archives_sha256_verified_before_removal": true
+  },
+  "retained_evidence": [
+    {
+      "name": "pr64-review-tests.log",
+      "bytes": 256416,
+      "sha256": "48895921c908c70fd9de74afc3a7096692d943bc210ffd775611c7c23362439d"
+    },
+    {
+      "name": "v1935-clean-gate.log",
+      "bytes": 281744,
+      "sha256": "6ec0d76ea91960bd8f817ec9c36ec2574f506258cacaaf42e1fb91e1b62eb97c"
+    },
+    {
+      "name": "packaged-tests.log",
+      "bytes": 298801,
+      "sha256": "7b346969c2916a8df312104e70f31c73efe781fb1cde76a14e3eeaffe1ce008e"
+    },
+    {
+      "name": "rotation-baseline-tests.log",
+      "bytes": 566,
+      "sha256": "be459f4fb72e311b4e3109f27f35e611c9b2881379467b6d4659f62a4ea84a97"
+    },
+    {
+      "name": "rotation-benchmark.log",
+      "bytes": 653,
+      "sha256": "40119349be5e1b88eb38c4a6b585303de884dbf32ae02c93beac3a6f3ddab8f6"
+    },
+    {
+      "name": "conditional-qualification.log",
+      "bytes": 3694,
+      "sha256": "69ed1c625764190bafe9724ae78413cb0a046c234d20e94d0d3460398520989a"
+    },
+    {
+      "name": "final-gate-surefire.zip",
+      "bytes": 266214,
+      "sha256": "edf9da705c5342c7da944f45870843625bbdc71a29a490fc97bc40067abf664e"
+    },
+    {
+      "name": "reproducibility-tools.zip",
+      "bytes": 16169,
+      "sha256": "a420c802fab7953f8784693c8d0b7bedccd9dba99b66da4988ac415cd2ecbd1b"
+    },
+    {
+      "name": "review-surefire.zip",
+      "bytes": 262228,
+      "sha256": "b259f6ecbe4ff4b52c245b35c35d799c2ddc1718d5807d3126cde4b08b0219ac"
+    }
+  ],
+  "compatibility": [
+    "Models, masks, fixed-design rank, covariance fitting, score/conditional-selection thresholds, and result/raw/null signatures are unchanged from v1.9.3.4.",
+    "Four fresh conditional backend/engine cases produced byte-identical paired outputs against v1.9.3.4, including full and missing masks.",
+    "Four prior conditional and eight prior default/batched marginal checkpoints resumed with byte-identical paired outputs and unchanged immutable raw/null state.",
+    "Earlier conditional, pooled/set/BCF migrations and retained-archive rollback requirements still apply when skipping versions; preserve active pins/checkpoints."
+  ],
+  "limits": [
+    "Rotation benchmark measures synthetic small-family component work and allocation only; no whole-analysis or GPU speedup, cohort ETA or full-cohort throughput/calibration qualification.",
+    "Conditional selection remains opt-in adaptive nominal inference, without selection-aware confidence intervals, FDR/FWER or causal guarantees.",
+    "Optional oneMKL and external bcftools fixture unavailable: five optional skips/aborts.",
+    "No fresh official-JAR Linux/macOS, other-vendor or concurrent multi-GPU qualification.",
+    "No production/restricted-host deployment, restart, analysis version-pin change or cohort-data use."
+  ],
+  "rotation_benchmark": {
+    "scope": "synthetic small-family rotation component only; not association throughput",
+    "samples": 8955,
+    "FHS_synthetic": 4746,
+    "design_rank": 55,
+    "rows": 4096,
+    "seed": 20261130,
+    "pedigree_blocks": 565,
+    "bit_identical": true,
+    "output_sha256": "a3493ea6bb0f2bc63aa5590d0da11578a86d7b9de71fc263773eb71222e8ce66",
+    "engine": "openblas-full-0.3.34-lapack-fp64",
+    "java": "25+37-LTS-3491",
+    "os": "Windows 11",
+    "available_processors": 16,
+    "legacy_seconds": [
+      1.1356993,
+      1.0967076,
+      1.1576776,
+      1.1661611,
+      1.0806025
+    ],
+    "locality_seconds": [
+      0.8245856,
+      0.7165828,
+      0.70462,
+      0.7205898,
+      0.4406072
+    ],
+    "legacy_median_seconds": 1.1356993,
+    "locality_median_seconds": 0.7165828,
+    "median_speedup": 1.584882,
+    "jar_sha256": "3c752382ba40d61657644d62f5397f373d5409bb42185e0a36ec06256f76f70a"
+  },
+  "rotation_reference_tests": {
+    "complete_missing_permuted_masks_and_input_immutability": true,
+    "prior_artifact": "v1.9.3.4",
+    "baseline_passed": 2,
+    "current_tests_in_full_suite": 2,
+    "small_family_bit_equality": true,
+    "baseline_tests": 2,
+    "prior_official_jar_sha256": "ee55e7fb94470114e162182b7f57e6c2f00ff75eb65ff3a3504d43b38ac03f4e",
+    "large_family_vector_absolute_tolerance": 2E-12
+  }
+}
