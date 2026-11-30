@@ -54,9 +54,9 @@ public class QeQTLAnalysisConfig {
             throw new IllegalArgumentException("conditional-cis requires FP64 pedigree-block score, explicit cis positions/window and trait batch 1");
         if(conditional && !getThresholdType().equals("none"))
             throw new IllegalArgumentException("conditional-cis uses --conditional-p; omit --threshold or use --threshold none 0");
-        if(!conditional && (get("conditional_p")!=null || get("conditional_max_signals")!=null || get("conditional_cache_mb")!=null || get("conditional_traits")!=null))
+        if(!conditional && (get("conditional_p")!=null || get("conditional_max_signals")!=null || get("conditional_cache_mb")!=null || get("conditional_traits")!=null || get("conditional_backward")!=null))
             throw new IllegalArgumentException("Conditional settings require --conditional-cis");
-        getConditionalP();getConditionalMaxSignals();getConditionalCacheBytes();
+        getConditionalP();getConditionalMaxSignals();getConditionalCacheBytes();getConditionalBackward();
 
         if(traitBatch>1&&(!block||getTraitPositionsFilename()!=null||getPredictorMissingPolicy()!=QMissingValuePolicy.ERROR))
             throw new IllegalArgumentException("mixed-trait-batch-size > 1 requires genome-wide pedigree-block score and predictor-missing error");
@@ -124,6 +124,7 @@ public class QeQTLAnalysisConfig {
     public int getConditionalMaxSignals(){int v=Integer.parseInt(mIni.getOrDefault("conditional_max_signals","20"));if(v<1||v>1000)throw new IllegalArgumentException("conditional-max-signals must be 1..1000");return v;}
     public long getConditionalCacheBytes(){long v=Long.parseLong(mIni.getOrDefault("conditional_cache_mb","256"));if(v<0)throw new IllegalArgumentException("conditional-cache-mb must be nonnegative");return Math.multiplyExact(v,1048576L);}
     public String getConditionalTraitsFilename(){return expandPath(get("conditional_traits"),getIniPath());}
+    public String getConditionalBackward(){String v=mIni.getOrDefault("conditional_backward","every-step").toLowerCase(java.util.Locale.ROOT);if(!v.equals("every-step")&&!v.equals("final"))throw new IllegalArgumentException("conditional-backward must be every-step or final");return v;}
     public String getTraitPositionsFilename() { return expandPath(get("trait_positions"),getIniPath()); }
     public String getMixedNullCacheDirectory() { return expandPath(get("mixed_null_cache_dir"),getIniPath()); }
     public int getMixedTraitBatchSize() {

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add opt-in `--conditional-backward final` for a forward pass followed by
+  exact backward refinement and a fresh stopping scan after removals. It
+  avoids repeated intermediate backward fits when added signals survive.
+  The existing every-step procedure remains the default; schedules may select
+  different sets and have separate conditional checkpoint identities.
+
 ## [1.9.3.4](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.4) — 2026-11-30
 
 - Add opt-in pooled pedigree-block conditional cis selection with forward

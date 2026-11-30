@@ -64,6 +64,15 @@ class QPooledConditionalTest {
         assertFalse(rebuilt.jointFit().reused);assertEquals(selected.selected(),rebuilt.selected());
         assertArrayEquals(selected.jointFit().variance,rebuilt.jointFit().variance,0);
         assertTrue(QPooledConditionalRunner.select("synthetic",geometry,y,locus,-7.301029995663981,20,null,directory).jointFit().reused);
+        var phased=QPooledConditionalRunner.select("synthetic",geometry,y,locus,-7.301029995663981,20,null,directory,false,QPooledConditionalRunner.BackwardPass.FINAL);
+        assertEquals(selected.selected(),phased.selected());
+        assertEquals(selected.remainingLog10P(),phased.remainingLog10P(),0);
+        assertTrue(phased.trace().contains("phase:backward"));
+        for(int i=0;i<selected.finalTests().size();i++) {
+            assertEquals(selected.finalTests().get(i).association(),phased.finalTests().get(i).association());
+        }
+        double[][] phasedJoint=QPooledConditionalRunner.jointEffects(geometry,y,locus,phased);
+        for(int i=0;i<joint.length;i++)assertArrayEquals(joint[i],phasedJoint[i],0);
     }
     private static double[][] covariance(QPooledPedigreeModel.Fit fit,QPooledPedigreeModelTest.Data d,org.jlinalg.pedigree.Pedigree pedigree) {
         double[][] v=new double[96][96];
@@ -84,10 +93,40 @@ class QPooledConditionalTest {
         assertEquals("complete",empty.status());assertTrue(empty.selected().isEmpty());
     }
     @Test void conditionalSettingsAreExplicitAndValidated()throws Exception {
-        for(String[] args:List.of(new String[]{"--conditional-cis"},new String[]{"--conditional-p","0"},new String[]{"--conditional-max-signals","0"},new String[]{"--conditional-cache-mb","-1"}))
+        for(String[] args:List.of(new String[]{"--conditional-cis"},new String[]{"--conditional-p","0"},new String[]{"--conditional-max-signals","0"},new String[]{"--conditional-cache-mb","-1"},new String[]{"--conditional-backward","final"}))
             assertThrows(IllegalArgumentException.class,()->QeQTLCommandLine.parse(args));
         var invalid=new QeQTLAnalysisConfig(Map.of("conditional_cis","treu"));
         assertThrows(IllegalArgumentException.class,invalid::requireSupportedAnalysisModel);
+        assertEquals("every-step",new QeQTLAnalysisConfig(Map.of()).getConditionalBackward());
+        assertEquals("final",new QeQTLAnalysisConfig(Map.of("conditional_backward","FINAL")).getConditionalBackward());
+        assertThrows(IllegalArgumentException.class,()->new QeQTLAnalysisConfig(Map.of("conditional_backward","sometimes")).getConditionalBackward());
+    }
+    @Test void finalBackwardNeedsFewerFitsForMultipleSurvivingSignals()throws Exception {
+        var d=QPooledPedigreeModelTest.data();var geometry=QPooledPedigreeModelTest.model(d).geometry(java.util.stream.IntStream.range(0,96).toArray());
+        Random random=new Random(20261201);int k=6;double[][] g=new double[k][96];double[] y=new double[96];String[] ids=new String[k];
+        for(int a=0;a<k;a++){ids[a]="1:"+(100+a)+":A:G";for(int i=0;i<96;i++)g[a][i]=random.nextInt(3);}
+        for(int i=0;i<96;i++){y[i]=.03*d.y()[i];for(int a=0;a<k;a++)y[i]+=Math.scalb(1,k-a)*g[a][i];}
+        var locus=QPooledConditionalRunner.memoryLocus(ids,g,geometry);
+        var every=QPooledConditionalRunner.select("multiple",geometry,y,locus,-7.301029995663981,20,null,null);
+        var phased=QPooledConditionalRunner.select("multiple",geometry,y,locus,-7.301029995663981,20,null,null,false,QPooledConditionalRunner.BackwardPass.FINAL);
+        assertEquals("complete",phased.status());assertEquals(k,phased.selected().size());assertEquals(every.selected(),phased.selected());
+        assertTrue(phased.fits()<every.fits(),"Final refinement should remove repeated intermediate backward refits");
+        assertTrue(phased.fits()<=2*k+2);assertEquals(every.scans(),phased.scans());
+        for(var hit:phased.finalTests())assertTrue(hit.association().log10P()<=-7.301029995663981);
+        System.out.println("CONDITIONAL_SCHEDULE_FITS signals="+k+" every_step="+every.fits()+" final="+phased.fits());
+    }
+    @Test void finalBackwardRemovesProxyAndRescans()throws Exception {
+        var d=QPooledPedigreeModelTest.data();var geometry=QPooledPedigreeModelTest.model(d).geometry(java.util.stream.IntStream.range(0,96).toArray());
+        Random random=new Random(20261202);double[][] g=new double[3][96];double[] y=new double[96];
+        for(int i=0;i<96;i++){g[1][i]=random.nextInt(3);g[2][i]=random.nextInt(3);g[0][i]=g[1][i]+g[2][i]+.6*random.nextGaussian();y[i]=3*(g[1][i]+g[2][i])+.05*random.nextGaussian();}
+        var locus=QPooledConditionalRunner.memoryLocus(new String[]{"proxy","signal-1","signal-2"},g,geometry);
+        var result=QPooledConditionalRunner.select("proxy-removal",geometry,y,locus,-3,20,null,null,false,QPooledConditionalRunner.BackwardPass.FINAL);
+        assertEquals("complete",result.status());assertEquals(List.of(1,2),result.selected());
+        assertTrue(result.trace().startsWith("add:proxy:"));assertTrue(result.trace().contains("remove:proxy:"));
+        assertTrue(result.remainingLog10P()>-3);assertTrue(result.scans()>=5);
+        for(var hit:result.finalTests())assertTrue(hit.association().log10P()<=-3);
+        var capped=QPooledConditionalRunner.select("proxy-cap",geometry,y,locus,-3,1,null,null,false,QPooledConditionalRunner.BackwardPass.FINAL);
+        assertEquals("limit-reached",capped.status());assertTrue(capped.remainingLog10P()<=-3);
     }
     @Test void conditionalCudaProductsMatchScalar()throws Exception{checkBackend(new gov.nih.gpu.cuda.CudaGpuBackend());}
     @Test void conditionalOpenClProductsMatchScalar()throws Exception{checkBackend(new gov.nih.gpu.opencl.JoclGpuBackend());}
