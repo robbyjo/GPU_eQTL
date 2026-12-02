@@ -39,6 +39,8 @@ public final class QeQTLCommandLine {
         VALUE_OPTIONS.put("--analysis", "analysis");
         VALUE_OPTIONS.put("--variant-sets", "variant_sets");
         VALUE_OPTIONS.put("--set-audit-output", "set_audit_output");
+        VALUE_OPTIONS.put("--pooled-skat-maf-cutoffs", "pooled_skat_maf_cutoffs");
+        VALUE_OPTIONS.put("--pooled-skat-schedule", "pooled_skat_schedule");
         VALUE_OPTIONS.put("--set-min-maf", "set_min_maf");
         VALUE_OPTIONS.put("--set-max-maf", "set_max_maf");
         VALUE_OPTIONS.put("--set-min-mac", "set_min_mac");
@@ -278,6 +280,8 @@ public final class QeQTLCommandLine {
               --analysis {eqtl|burden|skat|skat-o} (default: eqtl)
               --variant-sets FILE              Explicit set/variant/REF/ALT/effect-allele TSV
               --set-audit-output FILE          Default: OUTPUT.sets.tsv
+              --pooled-skat-maf-cutoffs F,...   Strict aligned MAF ceilings for pooled SKAT
+              --pooled-skat-schedule MODE      shared (default) or direct reference
               --set-min-maf V --set-max-maf V  Inclusive aligned-cohort set-test MAF mask
               --set-min-mac V --set-max-mac V  Inclusive aligned-cohort set-test MAC mask
               --set-absent-variant {error|skip} --set-degenerate {error|skip}
@@ -323,7 +327,7 @@ public final class QeQTLCommandLine {
               --reml-df {residual|satterthwaite|kenward-roger}  Per-predictor REML Wald inference
               --reml-max-iterations N          Maximum iterations per fit (default: 200)
               --set-null-fitter legacy|spectral  Pedigree burden/SKAT/SKAT-O null fitter (default: legacy)
-              --mixed-null-fitter legacy|pedigree-block  Opt-in pooled single-SNP score fitter
+              --mixed-null-fitter legacy|pedigree-block  Pooled single-variant or SKAT score fitter
               --mixed-null-cache-dir DIR       Checksummed per-trait nulls reusable across chromosomes
               --mixed-trait-batch-size N       Genome-wide pedigree score batch (1..256; default: 1)
               --residual-group-column NAME     Separate fitted residual variance per group
