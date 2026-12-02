@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [1.9.4](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4) — 2026-12-02
+
+- Publish raw-cache/index candidates only after resource close succeeds; failed builds/rebuilds retain canonical state. Cache bytes and signatures are unchanged.
 
 - Add pooled conditional trans selection with fixed phenotype-specific unique cis signals or all marginal cis hits, completed cis-result import checks, rank-aware alias handling, and separate trans checkpoints. See [conditional trans](docs/CONDITIONAL_CIS.md#conditional-trans-signals).
 
