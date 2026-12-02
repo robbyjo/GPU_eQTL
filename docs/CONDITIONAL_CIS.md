@@ -138,7 +138,7 @@ variant-by-variant LD matrix. Runtime depends on cis size, masks, conditioning
 rounds, REML convergence and cache residency. Benchmark representative inputs
 before extrapolating throughput.
 
-## Inference and later trans conditioning
+## Inference
 
 The default cutoff is nominal. Adaptive selection does not establish FDR/FWER
 control or valid post-selection confidence intervals. Prespecify testing
@@ -146,9 +146,63 @@ families and use an appropriate model-aware calibration procedure for
 confirmatory claims. Freely permuting related samples is inappropriate.
 Counts across correlated isoforms are not counts of distinct causal loci.
 
-The surviving variant IDs, effect-allele coding, conditioning sets, exact mask
-identity and original model inputs can support a later mode that retests each
-phenotype's trans associations while including that phenotype's surviving cis
-genotypes as covariates. That mode would need its own testing, inference,
-missingness and checkpoint contract. This feature does not launch trans scans
-or implement mediation inference.
+## Conditional trans signals
+
+Use the pooled FP64 pedigree-block model and trait positions from the cis run.
+Supply genotypes covering each complete cis window and the intended trans search
+universe. For each trait, trans includes eligible same-chromosome variants
+outside the inclusive cis window and eligible variants on other chromosomes.
+The genotype input determines the scope. A trans-only chromosome shard can
+omit cis covariates or competing trans signals.
+
+To reuse a finished conditional cis analysis, add these options to the model
+arguments in the example above, replacing the cis flag and output path:
+
+```sh
+--conditional-trans --conditional-cis-results conditional-signals.csv \
+  --output conditional-trans.csv
+```
+
+The default cis conditioning mode is `unique`. Supply the original result CSV
+with its adjacent `.conditional.tsv` audit. Each requested phenotype needs
+a completed cis audit, including phenotypes with zero surviving cis signals.
+The reader checks the exact phenotype and SNP IDs, observed sample-mask digest,
+eligible cis count, final selection status and result count. Use the same
+genome build, allele coding, phenotype transformation, genotype QC, covariates
+and pedigree as the cis analysis. The cis CSV and audit do not record every
+upstream model setting. Omitting the CSV computes conditional cis selection
+for each trait with the specified selection settings before its trans scan.
+
+To condition on every marginal cis hit, use:
+
+```sh
+--conditional-trans --cis-conditioning all --cis-hit-p 5e-8 \
+  --output conditional-trans-all-cis.csv
+```
+
+This scores the full eligible cis window under the unconditioned pooled null.
+Every estimable cis SNP at or below `--cis-hit-p` enters the fixed adjustment.
+The default cis hit threshold equals `--conditional-p`. The model uses the
+rank of the combined fixed-effect design on the observed trait mask. Redundant
+cis genotypes remain listed in the audit and contribute their shared column
+space once. A saturated or otherwise unestimable design follows the existing
+unestimable-trait policy.
+
+Both modes keep the cis adjustment throughout trans forward selection, backward
+removal, the stopping scan, the final leave-one-out score tests and joint GLS.
+The trans signal cap applies only to selected trans SNPs. A completed empty cis
+set fits the original nuisance design and proceeds to trans selection.
+`--conditional-backward every-step|final`, `--conditional-traits`, and streaming
+or cached genotype tiles work as in conditional cis. Each phenotype searches
+all eligible trans variants each round, including those with weak marginal
+associations. Across-chromosome selection requires competing chromosomes in
+the same run.
+
+The CSV contains surviving trans SNPs. `ConditioningVariants` lists all fixed
+cis hits followed by the other retained trans SNPs. The audit reports the trans
+candidate count, cis mode, cis hit count, added cis rank and exact fixed cis IDs.
+Its fit and scan counts cover trans selection. Use a distinct output and
+checkpoint path for each run. Both imported cis files participate in the result
+signature. `--validate-only` checks imported cis records against the trait mask
+and window. On-demand signal discovery and conditioning-rank checks run during
+the analysis. The same adaptive nominal inference caveats apply.

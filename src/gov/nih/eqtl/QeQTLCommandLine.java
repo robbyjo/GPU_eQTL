@@ -69,6 +69,9 @@ public final class QeQTLCommandLine {
         VALUE_OPTIONS.put("--pedigree-group", "pedigree_group");
         VALUE_OPTIONS.put("--trait-positions", "trait_positions");
         VALUE_OPTIONS.put("--mixed-cis-window", "mixed_cis_window");
+        VALUE_OPTIONS.put("--cis-conditioning", "cis_conditioning");
+        VALUE_OPTIONS.put("--conditional-cis-results", "conditional_cis_results");
+        VALUE_OPTIONS.put("--cis-hit-p", "cis_hit_p");
         VALUE_OPTIONS.put("--conditional-p", "conditional_p");
         VALUE_OPTIONS.put("--conditional-max-signals", "conditional_max_signals");
         VALUE_OPTIONS.put("--conditional-backward", "conditional_backward");
@@ -130,7 +133,7 @@ public final class QeQTLCommandLine {
         "genotype_file", "expression_file", "covariate_file", "cohort_model", "output_file", "family_file", "pedigree_file", "relationship_matrix",
         "cache_dir", "cache_report", "checkpoint_dir", "profile_output", "variant_qc_output",
         "variant_qc_checkpoint", "variant_index", "regions_file", "missingness_qc_output",
-        "variant_sets", "set_audit_output", "trait_positions", "mixed_null_cache_dir", "conditional_traits");
+        "variant_sets", "set_audit_output", "trait_positions", "mixed_null_cache_dir", "conditional_traits", "conditional_cis_results");
 
     private QeQTLCommandLine() { }
 
@@ -216,6 +219,8 @@ public final class QeQTLCommandLine {
                 config.set("simplify_output", "true");
             } else if ("--rsq-only".equals(argument)) {
                 config.set("rsq_only", "true");
+            } else if ("--conditional-trans".equals(argument)) {
+                config.set("conditional_trans", "true");
             } else if ("--conditional-cis".equals(argument)) {
                 config.set("conditional_cis", "true");
             } else if ("--validate-only".equals(argument)) {
@@ -330,6 +335,10 @@ public final class QeQTLCommandLine {
               --pedigree-group VALUE           Group with pedigree covariance (others independent)
               --trait-positions FILE           ID/CHROM/POS TSV, positions are 1-based
               --conditional-cis                Forward/backward conditional cis signal selection
+              --conditional-trans              Select trans signals with permanent trait-specific cis adjustment
+              --cis-conditioning MODE          unique (default): conditional cis signals, or all: marginal cis hits
+              --conditional-cis-results FILE   Reuse completed conditional cis CSV and its .conditional.tsv audit
+              --cis-hit-p P                    Marginal cis hit threshold in all mode (default: conditional-p)
               --conditional-p P                Nominal entry/retention P (default: 5e-8)
               --conditional-max-signals N       Safety cap, reported incomplete when reached (default: 20)
               --conditional-backward MODE       every-step (default) or final backward refinement
