@@ -100,6 +100,7 @@ final class QPooledPedigreeModel {
         }
         return List.copyOf(result);
     }
+    private enum Conditioning { SELECTED, FIXED_CIS, ALL_CIS }
     final class Geometry {
         final int[] mask;
         final int n,p;
@@ -112,15 +113,21 @@ final class QPooledPedigreeModel {
         final double logR;
         final boolean combinedIdentity;
         final double[] lowerBounds,upperBounds;
-        Geometry(int[] mask) { this(mask,null,null); }
-        Geometry(int[] mask,double[][] condition,Geometry reference) {
+        // Retain original-scale fixed genotype columns so nested trans refits include the cis design.
+        private final double[][] fixedCis;
+        Geometry(int[] mask) { this(mask,new double[0][],null,Conditioning.SELECTED); }
+        private Geometry(int[] mask,double[][] appended,Geometry reference,Conditioning mode) {
+            int prior=reference==null?0:reference.fixedCis.length;
+            double[][] condition=new double[prior+appended.length][];
+            if (prior>0) System.arraycopy(reference.fixedCis,0,condition,0,prior);
+            System.arraycopy(appended,0,condition,prior,appended.length);
             this.mask=mask.clone();n=mask.length;
             Set<Integer> unique=new HashSet<>();double[][] local=new double[n][];
             TreeSet<String> levels=new TreeSet<>();
             for(int i=0;i<n;i++) {
                 if(mask[i]<0||mask[i]>=design.length||!unique.add(mask[i]))throw new IllegalArgumentException("Invalid pooled sample mask");
-                local[i]=Arrays.copyOf(design[mask[i]],design[mask[i]].length+(condition==null?0:condition.length));
-                if(condition!=null)for(int j=0;j<condition.length;j++) {
+                local[i]=Arrays.copyOf(design[mask[i]],design[mask[i]].length+condition.length);
+                for(int j=0;j<condition.length;j++) {
                     if(condition[j].length!=n||!Double.isFinite(condition[j][i]))throw new IllegalArgumentException("Invalid conditioning genotype");
                     local[i][design[mask[i]].length+j]=condition[j][i];
                 }
@@ -128,7 +135,12 @@ final class QPooledPedigreeModel {
             }
             if(n<3)throw new Unestimable("Too few observed samples");
             QRDecomposition qr=new QRDecomposition(local);int rank=qr.getRank();
-            if(condition!=null && rank!=reference.p+condition.length)throw new Unestimable("Conditioning genotypes are rank deficient");
+            if(reference!=null && mode!=Conditioning.ALL_CIS && rank!=reference.p+appended.length)throw new Unestimable("Conditioning genotypes are rank deficient");
+            if (mode==Conditioning.ALL_CIS) {
+                int original=design[mask[0]].length;
+                fixedCis=Arrays.stream(qr.getPivot(),0,rank).filter(j->j>=original)
+                    .mapToObj(j->condition[j-original]).toArray(double[][]::new);
+            } else fixedCis=mode==Conditioning.FIXED_CIS?condition:new double[0][];
             if(n<=rank+1)throw new Unestimable("No positive association residual DF");
             // Preserve the exact column space if a mask loses a nuisance-factor level.
             if(rank<local[0].length) {
@@ -189,7 +201,10 @@ final class QPooledPedigreeModel {
             qFlat=new double[Math.multiplyExact(n,p)];for(int i=0;i<n;i++)System.arraycopy(q[i],0,qFlat,i*p,p);
             requireIdentifiableCovariance();
         }
-        Geometry conditioned(double[][] selected) { return new Geometry(mask,selected,this); }
+        Geometry conditioned(double[][] selected) { return new Geometry(mask,selected,this,Conditioning.SELECTED); }
+        Geometry conditionedOnCis(double[][] hits,boolean allowAliases) {
+            return hits.length==0?this:new Geometry(mask,hits,this,allowAliases?Conditioning.ALL_CIS:Conditioning.FIXED_CIS);
+        }
         private void requireIdentifiableCovariance() {
             int count=names.size();double[][][] projected=new double[count][p][p];double[][] gram=new double[count][count];double[] rawNorm=new double[count];
             for(int i=0;i<n;i++) {
@@ -430,6 +445,21 @@ final class QPooledPedigreeModel {
             // Reconstruct from the immutable null. The
             // fitted model and serialized state do not change with this score basis.
             try(var algebra=SpectralLinearAlgebra.open()){scoreBasis=algebra.projectResidual(design,new double[n],n,p).orthonormalColumns();}
+        }
+        /** Rows in rotated, whitened sample coordinates. Their Gram matrix is G' P G. */
+        double[][] skatResiduals(double[][] centered, gov.nih.eqtl.settest.QSetMatrixOperations products) {
+            double[][] whitened = geometry.rotateRows(centered);
+            for (double[] row : whitened)
+                for (int i = 0; i < row.length; i++) row[i] *= sqrtWeights[i];
+            double[][] basis = new double[geometry.n][geometry.p];
+            for (int i = 0; i < basis.length; i++)
+                System.arraycopy(scoreBasis, i * geometry.p, basis[i], 0, geometry.p);
+            return products.residualize(whitened, basis);
+        }
+        double[] skatResponse() {
+            double[] response = new double[py.length];
+            for (int i = 0; i < py.length; i++) response[i] = py[i] / sqrtWeights[i];
+            return response;
         }
         double[][] scoreColumns(){int n=geometry.n,p=geometry.p;double[][] result=new double[n][p+1];for(int i=0;i<n;i++){result[i][0]=py[i];for(int a=0;a<p;a++)result[i][a+1]=sqrtWeights[i]*scoreBasis[i*p+a];}return result;}
         double[] products(double[] rotated){int p=geometry.p;double[] result=new double[p+1];for(int i=0;i<rotated.length;i++){result[0]+=rotated[i]*py[i];for(int a=0;a<p;a++)result[a+1]+=rotated[i]*sqrtWeights[i]*scoreBasis[i*p+a];}return result;}

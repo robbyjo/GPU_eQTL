@@ -50,7 +50,7 @@ class QPooledConditionalPipelineTest {
         config.set("conditional_backward","final");config.set("resume","false");config.set("conditional_cache_mb","0");config.set("output_file",root.resolve("final-stream.csv").toString());run(config);
         assertArrayEquals(rows,Files.readAllBytes(root.resolve("final-stream.csv")));assertArrayEquals(audits,Files.readAllBytes(root.resolve("final-stream.csv.conditional.tsv")));
     }
-    private QeQTLAnalysisConfig config(Path root)throws Exception {
+    static QeQTLAnalysisConfig config(Path root)throws Exception {
         var d=QPooledPedigreeModelTest.data();StringBuilder g=new StringBuilder("ID"),y=new StringBuilder("ID");
         for(String id:d.ids()){g.append(',').append(id);y.append(',').append(id);}
         double[][] predictors=new double[4][96];Random random=new Random(20261130);
@@ -63,7 +63,7 @@ class QPooledConditionalPipelineTest {
         var args=new ArrayList<>(List.of("--conditional-cis","--genotype",root.resolve("g.csv").toString(),"--expression",root.resolve("y.csv").toString(),"--output",root.resolve("out.csv").toString(),"--covariates",QPooledPedigreeModelTest.ROOT.resolve("data.csv").toAbsolutePath().toString(),"--genotype-id-column","ID","--expression-id-column","ID","--fixed-covariates","WHI,CARDIA,x,FHS_batch,WHI_x2,CARDIA_year2","--pedigree",QPooledPedigreeModelTest.ROOT.resolve("pedigree.tsv").toAbsolutePath().toString(),"--mixed-model","score","--mixed-null-fitter","pedigree-block","--residual-group-column","Group","--pedigree-group","FHS","--trait-missing","pattern","--predictor-missing","error","--reml-max-iterations","1000","--trait-positions",root.resolve("pos.tsv").toString(),"--mixed-cis-window","100","--keep-checkpoints","--genotype-block-rows","2"));
         return QeQTLCommandLine.parse(args.toArray(String[]::new)).config();
     }
-    private void run(QeQTLAnalysisConfig config)throws Exception {
+    static void run(QeQTLAnalysisConfig config)throws Exception {
         QeQTLAnalysis.config=config;QeQTLAnalysis.profiler=new QeQTLProfiler(false);QeQTLAnalysis.gpuPrecision=GpuPrecision.FP64;
         try(var context=new CpuBackend().discoverGpuDevices().get(0).openContext()) {
             QeQTLAnalysis.mContexts=new GpuContext[]{context};QeQTLAnalysis.runMatrixAnalysis(new QeQTLAnalysis(),config.getGenotypeFilename(),config.getExpressionFilename(),config.getCovariateFilename(),config.getFixedCovariates(),null,"none",Double.NaN,0,true,16,1,"csv");
