@@ -147,7 +147,7 @@ public final class QMixedModelRunner {
         digest.update(Arrays.toString(genotypeColumns).getBytes(StandardCharsets.UTF_8));
         digest.update(Arrays.toString(traitColumns).getBytes(StandardCharsets.UTF_8));
         for (String filename : new String[]{config.getGenotypeFilename(), config.getExpressionFilename(),
-                config.getCovariateFilename(), config.getPedigreeFilename(), config.getRelationshipMatrixFilename(), config.getVariantIndexFilename(), config.getRegionsFilename(), config.getTraitPositionsFilename(),config.getConditionalTraitsFilename()}) {
+                config.getCovariateFilename(), config.getPedigreeFilename(), config.getRelationshipMatrixFilename(), config.getVariantIndexFilename(), config.getRegionsFilename(), config.getTraitPositionsFilename(),config.getConditionalTraitsFilename(),config.getConditionalCisResultsFilename(),config.getConditionalCisAuditFilename()}) {
             if (filename == null) continue;
             Path path = Path.of(filename).toAbsolutePath().normalize();
             digest.update(path.toString().getBytes(StandardCharsets.UTF_8));
@@ -172,7 +172,7 @@ public final class QMixedModelRunner {
     static String sourceStamp(QeQTLAnalysisConfig config) throws IOException {
         StringBuilder stamp = new StringBuilder();
         for (String filename : new String[]{config.getGenotypeFilename(),config.getExpressionFilename(),
-                config.getCovariateFilename(),config.getPedigreeFilename(),config.getRelationshipMatrixFilename(),config.getVariantIndexFilename(),config.getRegionsFilename(),config.getTraitPositionsFilename(),config.getConditionalTraitsFilename()}) {
+                config.getCovariateFilename(),config.getPedigreeFilename(),config.getRelationshipMatrixFilename(),config.getVariantIndexFilename(),config.getRegionsFilename(),config.getTraitPositionsFilename(),config.getConditionalTraitsFilename(),config.getConditionalCisResultsFilename(),config.getConditionalCisAuditFilename()}) {
             if (filename == null) continue;
             var attrs = Files.readAttributes(Path.of(filename),java.nio.file.attribute.BasicFileAttributes.class);
             stamp.append(filename).append(':').append(attrs.fileKey()).append(':').append(attrs.size())

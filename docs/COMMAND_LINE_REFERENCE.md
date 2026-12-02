@@ -182,10 +182,14 @@ In the tables below, “none” means the option is absent unless supplied. Bool
 | `--pooled-skat-schedule MODE` | `shared` or `direct` | `pooled_skat_schedule` | Share projected dosage patterns and covariance within each set tile or recompute uncompressed SKAT per window and cutoff. |
 | `--mixed-cis-window BASES` | Nonnegative integer | `mixed_cis_window` | Inclusive distance from trait position; requires pooled mode and `CHROM:POS:` variant IDs. Omit both cis options to test all variants. |
 | `--conditional-cis` | Flag; off | `conditional_cis = true` | Opt-in pooled FP64 forward/backward cis signal selection. Requires pedigree-block score, explicit cis positions/window and trait batch 1. See [conditional cis](CONDITIONAL_CIS.md). |
+| `--conditional-trans` | Flag, off | `conditional_trans = true` | Select trans signals while keeping phenotype-specific cis genotypes fixed. Requires the pooled conditional model. See [conditional trans](CONDITIONAL_CIS.md#conditional-trans-signals). |
+| `--cis-conditioning MODE` | `unique` | `cis_conditioning` | Use independent conditional cis signals or `all` significant marginal cis hits. |
+| `--conditional-cis-results FILE` | Optional | `conditional_cis_results` | Reuse the unique cis CSV and its adjacent `.conditional.tsv` audit. Omit to select cis signals on demand. |
+| `--cis-hit-p P` | Conditional P threshold | `cis_hit_p` | Inclusive marginal cis threshold in `all` mode. |
 | `--conditional-p P` | `5e-8` | `conditional_p` | Nominal entry/retention P in (0,1]; not a calibrated FDR/FWER. |
 | `--conditional-max-signals N` | `20`; 1..1000 | `conditional_max_signals` | Safety cap; a qualifying additional candidate makes the phenotype incomplete. |
 | `--conditional-backward MODE` | `every-step` | `conditional_backward` | `every-step` checks retained hits after each addition; opt-in `final` refines after forward stopping/cap and rescans after removals. Schedules may select different sets and require separate result paths. Omit the option for legacy default resume. |
-| `--conditional-cache-mb N` | `256`; nonnegative | `conditional_cache_mb` | Rotated cis genotype cache budget per phenotype; zero streams tiles. |
+| `--conditional-cache-mb N` | `256`; nonnegative | `conditional_cache_mb` | Rotated genotype cache budget per phenotype; zero streams tiles. |
 | `--conditional-traits FILE` | None | `conditional_traits` | Exact requested phenotype IDs, one per line; absent/blank/duplicate IDs fail. |
 | `--skat-o-rho-grid LIST` | `0,0.25,0.5,0.75,1` | `skat_o_rho_grid` | Strictly increasing rho grid beginning at zero and ending at one. |
 | `--skat-o-method METHOD` | `integration` (default), `simulation` | `skat_o_method` | Joint rho-grid tail integration without an event-count floor; optional correlated Gaussian simulation. See [derivation and limits](RELATED_SET_TESTS.md). |

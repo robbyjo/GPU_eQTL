@@ -10,18 +10,25 @@ import java.util.*;
 import gov.nih.eqtl.io.*;
 import gov.nih.gpu.*;
 
-/** Opt-in, model-preserving forward/backward cis selection. No dense SNP LD matrix. */
+/** Opt-in, model-preserving forward/backward conditional selection. No dense SNP LD matrix. */
 final class QPooledConditionalRunner {
     private static final String ALGORITHM="pooled-conditional-cis-v1-refitted-score";
     enum BackwardPass { EVERY_STEP, FINAL }
-    private static String algorithm(QeQTLAnalysisConfig config){return ALGORITHM+(config.getConditionalBackward().equals("final")?";backward-final-v1":"");}
-    private static final String HEADER="SNP,Probe,N,DF,Effect,SE,Statistic,log10P,Test,Status,SelectionOrder,ForwardLog10P,ConditioningVariants,VarianceComponents,REMLLogLik,Iterations,MaxProjectedScore,Rank,JointEffect,JointSE,JointWaldLog10P,SampleMaskSHA256";
-    private static final String AUDIT="Trait\tN\tRank\tCohortN\tEligibleCisVariants\tSignals\tStatus\tRemainingMinLog10P\tNullFitsRequested\tScans\tSelectionTrace\tSampleMaskSHA256";
+    private static String algorithm(QeQTLAnalysisConfig config){return (config.getConditionalTrans()?"pooled-conditional-trans-v1-fixed-cis":ALGORITHM)+(config.getConditionalBackward().equals("final")?";backward-final-v1":"");}
+    static final String HEADER="SNP,Probe,N,DF,Effect,SE,Statistic,log10P,Test,Status,SelectionOrder,ForwardLog10P,ConditioningVariants,VarianceComponents,REMLLogLik,Iterations,MaxProjectedScore,Rank,JointEffect,JointSE,JointWaldLog10P,SampleMaskSHA256";
+    static final String AUDIT="Trait\tN\tRank\tCohortN\tEligibleCisVariants\tSignals\tStatus\tRemainingMinLog10P\tNullFitsRequested\tScans\tSelectionTrace\tSampleMaskSHA256";
+    private static final String TRANS_AUDIT=AUDIT.replace("EligibleCisVariants","EligibleTransVariants")
+        +"\tCisConditioning\tCisHits\tCisAddedRank\tFixedCisVariants";
     interface Locus {
         int size();
         default int blockRows(){return 256;}
         String id(int row);
         double[] raw(int row)throws Exception;
+        default double[][] raw(int[] indices)throws Exception {
+            double[][] values=new double[indices.length][];
+            for (int j=0;j<indices.length;j++) values[j]=raw(indices[j]);
+            return values;
+        }
         double[][] rotated(int first,int count)throws Exception;
     }
     record Hit(int row,QPooledPedigreeModel.Association association,QPooledPedigreeModel.Fit fit) { }
@@ -38,6 +45,9 @@ final class QPooledConditionalRunner {
         checkpoint=checkpoint.toAbsolutePath().normalize();Path ownerPath=checkpoint.resolveSibling(checkpoint.getFileName()+".owner.lock");
         Files.createDirectories(ownerPath.getParent());
         Set<String> requested=readRequested(config.getConditionalTraitsFilename()),found=new HashSet<>();
+        boolean trans=config.getConditionalTrans();
+        QConditionalCisResults prior=QConditionalCisResults.load(config);
+        String cisMode=prior!=null?"unique-results":config.getCisConditioning();
         int count=Math.toIntExact(traits.metadata().rowCount()),block=config.getGenotypeBlockRows()>0?config.getGenotypeBlockRows():256;
         Path cache=config.getCacheDirectory()==null?Path.of(out+".conditional-cache"):Path.of(config.getCacheDirectory());
         Path nulls=config.getMixedNullCacheDirectory()==null?cache.resolve("pooled-nulls"):Path.of(config.getMixedNullCacheDirectory());
@@ -56,23 +66,36 @@ final class QPooledConditionalRunner {
                 if(results.isComplete(t)&&audits.isComplete(t))continue;
                 QMixedModelRunner.requireUnchanged(config,stamp);
                 String report;
+                String fixedAudit=cisMode+"\tNA\tNA\t";
                 if(requested!=null&&!requested.contains(trait)) {
                     report=trait+"\t0\t0\tNA\t0\t0\tnot-requested\tNaN\t0\t0\t\tNA\n";
                     if(!results.isComplete(t))results.writeBlock(t,w->{});
                 } else {
                     double[] complete=row.values()[0];int[] mask=observedMask(complete);
                     double[] y=Arrays.stream(mask).mapToDouble(i->complete[i]).toArray();
-                    int[] rows=cis.rows(trait);String maskHash=maskHash(mask,genotypes.metadata().sampleIds(),genotypeColumns);
+                    int[] cisRows=cis.rows(trait);int[] rows=trans?outsideCis(ids.length,cisRows):cisRows;String maskHash=maskHash(mask,genotypes.metadata().sampleIds(),genotypeColumns);
                     try {
                         var geometry=model.geometry(mask);
+                        List<String> fixed=new ArrayList<>();
+                        if (trans) {
+                            Locus local=new CachedLocus(raw,cisRows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,
+                                prior==null?config.getConditionalCacheBytes():0);
+                            int[] hits=cisHits(config,prior,trait,maskHash,cisRows,ids,geometry,y,local,pool,nulls);
+                            for (int hit:hits) fixed.add(local.id(hit));
+                            fixedAudit=cisMode+"\t"+hits.length+"\tNA\t"+String.join(";",fixed);
+                            int originalRank=geometry.p;
+                            geometry=fixCis(geometry,local,hits,cisMode.equals("all"));
+                            fixedAudit=cisMode+"\t"+hits.length+"\t"+(geometry.p-originalRank)+"\t"+String.join(";",fixed);
+                        }
+                        int sampleCount=geometry.n;
                         Locus locus=new CachedLocus(raw,rows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,config.getConditionalCacheBytes());
-                        Selection selection=select(trait,geometry,y,locus,Math.log10(config.getConditionalP()),config.getConditionalMaxSignals(),pool,nulls,config.getRebuildCache(),config.getConditionalBackward().equals("final")?BackwardPass.FINAL:BackwardPass.EVERY_STEP);
+                        Selection selection=select(config,trait,geometry,y,locus,pool,nulls);
                         double[][] joint=jointEffects(geometry,y,locus,selection);
                         if(!results.isComplete(t))results.writeBlock(t,w->{
                             for(int k=0;k<selection.finalTests.size();k++) {
                                 Hit hit=selection.finalTests.get(k);var a=hit.association;var fit=hit.fit;
-                                StringJoiner conditioning=new StringJoiner(";");for(int index:selection.selected)if(index!=hit.row)conditioning.add(locus.id(index));
-                                w.write(csv(locus.id(hit.row))+","+csv(trait)+","+geometry.n+",1,"+a.beta()+","+a.se()+","+a.statistic()+","+a.log10P()+",conditional-pedigree-block-score,"+selection.status+","+selection.order.get(hit.row)+","+selection.forward.get(hit.row)+","+csv(conditioning.toString())+","+csv(fit.variances())+","+fit.logLik+","+fit.iterations+","+fit.maximumScore+","+fit.geometry.p+","+joint[k][0]+","+joint[k][1]+","+joint[k][2]+","+maskHash+"\n");
+                                StringJoiner conditioning=new StringJoiner(";");fixed.forEach(conditioning::add);for(int index:selection.selected)if(index!=hit.row)conditioning.add(locus.id(index));
+                                w.write(csv(locus.id(hit.row))+","+csv(trait)+","+sampleCount+",1,"+a.beta()+","+a.se()+","+a.statistic()+","+a.log10P()+(trans?",conditional-trans-pedigree-block-score,":",conditional-pedigree-block-score,")+selection.status+","+selection.order.get(hit.row)+","+selection.forward.get(hit.row)+","+csv(conditioning.toString())+","+csv(fit.variances())+","+fit.logLik+","+fit.iterations+","+fit.maximumScore+","+fit.geometry.p+","+joint[k][0]+","+joint[k][1]+","+joint[k][2]+","+maskHash+"\n");
                             }
                         });
                         report=trait+"\t"+geometry.n+"\t"+geometry.p+"\t"+model.cohortCounts(mask)+"\t"+rows.length+"\t"+selection.selected.size()+"\t"+selection.status+"\t"+selection.remainingLog10P+"\t"+selection.fits+"\t"+selection.scans+"\t"+selection.trace+"\t"+maskHash+"\n";
@@ -82,18 +105,69 @@ final class QPooledConditionalRunner {
                         report=trait+"\t"+mask.length+"\tNA\t"+model.cohortCounts(mask)+"\t"+rows.length+"\t0\tunestimable:"+clean(error.getMessage())+"\tNaN\t0\t0\t\t"+maskHash+"\n";
                     }
                 }
-                final String audit=report;
+                final String audit=trans?report.substring(0,report.length()-1)+"\t"+fixedAudit+"\n":report;
                 if(!audits.isComplete(t))audits.writeBlock(t,w->w.write(audit));
                 QMixedModelRunner.requireUnchanged(config,stamp);
-                System.out.println("Conditional cis "+trait+": "+report.strip());
+                System.out.println("Conditional "+(trans?"trans ":"cis ")+trait+": "+audit.strip());
             }
             if(reader.readBlock(1)!=null)throw new IOException("Conditional trait source grew");
             requireRequestedFound(requested,found);
             if(!signature.equals(QMixedModelRunner.signature(config,genotypeColumns,traitColumns,algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts))))throw new IOException("Conditional inputs changed");
-            audits.assemble(Path.of(out+".conditional.tsv"),AUDIT);results.assemble(out,HEADER);
+            audits.assemble(Path.of(out+".conditional.tsv"),trans?TRANS_AUDIT:AUDIT);results.assemble(out,HEADER);
             if(config.getKeepCheckpoints()){audits.compactCompleted();results.compactCompleted();}
             else {audits.removeCompleted();results.removeCompleted();}
         }
+    }
+    private static int[] cisHits(QeQTLAnalysisConfig config,QConditionalCisResults prior,String trait,
+            String maskHash,int[] cisRows,String[] ids,QPooledPedigreeModel.Geometry geometry,double[] y,
+            Locus local,GpuContextPool pool,Path nulls)throws Exception {
+        if (prior!=null) return prior.resolve(trait,maskHash,cisRows,ids);
+        if (config.getCisConditioning().equals("all")) {
+            var fit=QPooledNullCache.fit(geometry,y,trait,nulls,config.getRebuildCache());
+            return marginalHits(local,fit,pool,Math.log10(config.getCisHitP()));
+        }
+        Selection selected=select(config,trait,geometry,y,local,pool,nulls);
+        if (!selected.status.equals("complete"))
+            throw new IOException("Conditional cis selection for "+trait+" is "+selected.status);
+        return selected.selected.stream().mapToInt(Integer::intValue).toArray();
+    }
+    private static QPooledPedigreeModel.Geometry fixCis(QPooledPedigreeModel.Geometry geometry,Locus local,
+            int[] hits,boolean allowAliases)throws Exception {
+        // Restrict transient workspace when many marginal hits share a small genotype column space.
+        int batch=Math.min(128,local.blockRows());
+        for (int first=0;first<hits.length;first+=batch) {
+            int[] tile=Arrays.copyOfRange(hits,first,Math.min(hits.length,first+batch));
+            double[][] added=local.raw(tile);
+            geometry=geometry.conditionedOnCis(added,allowAliases);
+        }
+        return geometry;
+    }
+    static int[] outsideCis(int total,int[] cis) {
+        int[] trans=new int[total-cis.length];
+        int c=0,t=0;
+        for (int i=0;i<total;i++) {
+            if (c<cis.length && cis[c]==i) c++;
+            else trans[t++]=i;
+        }
+        return trans;
+    }
+    private static Selection select(QeQTLAnalysisConfig config,String trait,QPooledPedigreeModel.Geometry base,
+            double[] y,Locus locus,GpuContextPool pool,Path nulls)throws Exception {
+        BackwardPass backward=config.getConditionalBackward().equals("final")?BackwardPass.FINAL:BackwardPass.EVERY_STEP;
+        return select(trait,base,y,locus,Math.log10(config.getConditionalP()),config.getConditionalMaxSignals(),
+            pool,nulls,config.getRebuildCache(),backward);
+    }
+    private static int[] marginalHits(Locus locus,QPooledPedigreeModel.Fit fit,GpuContextPool pool,double cutoff)throws Exception {
+        var hits=java.util.stream.IntStream.builder();
+        for (int first=0;first<locus.size();first+=locus.blockRows()) {
+            double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));
+            double[][] products=QPooledScoreRunner.products(g,fit,pool);
+            for (int j=0;j<g.length;j++) {
+                var a=fit.score(g[j],products[j]);
+                if (a.status().equals("ok") && a.log10P()<=cutoff) hits.add(first+j);
+            }
+        }
+        return hits.build().toArray();
     }
     static Selection select(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls)throws Exception {
         return select(trait,base,y,locus,cutoff,maximum,pool,nulls,false);
@@ -193,14 +267,20 @@ final class QPooledConditionalRunner {
         final QRawMatrixCache source;final int[] rows,mask;final String[] ids;final QPooledPedigreeModel.Geometry geometry;final QMissingValuePolicy policy;
         final double[][] cached;final int block;
         CachedLocus(QRawMatrixCache source,int[] rows,String[] allIds,int[] mask,QPooledPedigreeModel.Geometry geometry,QMissingValuePolicy policy,int block,long budget)throws Exception {
-            this.source=source;this.rows=rows;this.mask=mask;this.geometry=geometry;this.policy=policy;this.block=block;ids=Arrays.stream(rows).mapToObj(i->allIds[i]).toArray(String[]::new);
+            this.source=source;this.rows=rows;this.mask=mask;this.geometry=geometry;this.policy=policy;this.block=block;ids=allIds;
             long bytes=Math.multiplyExact(Math.multiplyExact((long)rows.length,mask.length),8);
             cached=bytes<=Math.min(budget,Runtime.getRuntime().maxMemory()/4)?new double[rows.length][]:null;
             if(cached!=null)for(int first=0;first<rows.length;first+=block){double[][] tile=load(first,Math.min(block,rows.length-first));System.arraycopy(tile,0,cached,first,tile.length);}
         }
-        public int size(){return rows.length;}public String id(int i){return ids[i];}
+        public int size(){return rows.length;}public String id(int i){return ids[rows[i]];}
         public int blockRows(){return block;}
         public double[] raw(int i)throws Exception{return prepare(source.readRows(new int[]{rows[i]},mask).values()[0],policy);}
+        public double[][] raw(int[] indices)throws Exception {
+            int[] selected=Arrays.stream(indices).map(j->rows[j]).toArray();
+            double[][] values=source.readRows(selected,mask).values();
+            for (int j=0;j<values.length;j++) values[j]=prepare(values[j],policy);
+            return values;
+        }
         public double[][] rotated(int first,int count)throws Exception{return cached==null?load(first,count):Arrays.copyOfRange(cached,first,first+count);}
         private double[][] load(int first,int count)throws Exception {
             double[][] values=source.readRows(Arrays.copyOfRange(rows,first,first+count),mask).values();
@@ -219,7 +299,7 @@ final class QPooledConditionalRunner {
     static Set<String> readRequested(String filename)throws IOException {
         if(filename==null)return null;Set<String> ids=new HashSet<>();for(String id:Files.readAllLines(Path.of(filename),StandardCharsets.UTF_8)){requireDelimited(id);if(id.isBlank()||!ids.add(id))throw new IOException("Blank or duplicate requested conditional trait");}if(ids.isEmpty())throw new IOException("Empty requested conditional trait file");return ids;
     }
-    private static String maskHash(int[] mask,String[] ids,int[] columns)throws Exception {MessageDigest digest=MessageDigest.getInstance("SHA-256");for(int i:mask){digest.update(ids[columns[i]].getBytes(StandardCharsets.UTF_8));digest.update((byte)0);}return HexFormat.of().formatHex(digest.digest());}
+    static String maskHash(int[] mask,String[] ids,int[] columns)throws Exception {MessageDigest digest=MessageDigest.getInstance("SHA-256");for(int i:mask){digest.update(ids[columns[i]].getBytes(StandardCharsets.UTF_8));digest.update((byte)0);}return HexFormat.of().formatHex(digest.digest());}
     static void requireDelimited(String id){if(id.contains("\t")||id.contains("\r")||id.contains("\n")||id.contains(";"))throw new IllegalArgumentException("Conditional ID contains an output delimiter");}
     static void requireRequestedFound(Set<String> requested,Set<String> found)throws IOException {
         if(requested!=null&&!found.equals(requested)){Set<String> missing=new TreeSet<>(requested);missing.removeAll(found);throw new IOException("Requested conditional trait IDs absent: "+missing.size());}

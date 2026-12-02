@@ -19,21 +19,27 @@ final class QPooledScoreRunner {
     private static final String AUDIT="Trait\tN\tRank\tCohortN\tTestedVariants\tDegenerateVariants\tStatus\tVarianceComponents\tREMLLogLik\tMaxProjectedScore\tIdentityReduction";
     static void validate(QeQTLAnalysisConfig config,QPooledPedigreeModel model,QMatrixRowSource genotypes,int[] genotypeColumns,
         QMatrixRowSource traits,int[] traitColumns)throws Exception {
-        boolean conditional=config.getConditionalCis();
+        boolean conditional=config.isConditionalSelection();
+        QConditionalCisResults prior=QConditionalCisResults.load(config);
+        String[] sourceIds=null;
         Set<String> requested=conditional?QPooledConditionalRunner.readRequested(config.getConditionalTraitsFilename()):null,found=new HashSet<>();
         CisIndex cis=null;
         if(config.getTraitPositionsFilename()!=null) {
             List<String> ids=new ArrayList<>();
             try(var reader=genotypes.open(new int[]{genotypeColumns[0]})) {QMatrixRowSource.Block tile;while((tile=reader.readBlock(4096))!=null)Collections.addAll(ids,tile.rowIds());}
-            cis=new CisIndex(Path.of(config.getTraitPositionsFilename()),ids.toArray(String[]::new),Long.parseLong(config.get("mixed_cis_window")));
+            sourceIds=ids.toArray(String[]::new);
+            cis=new CisIndex(Path.of(config.getTraitPositionsFilename()),sourceIds,Long.parseLong(config.get("mixed_cis_window")));
         }
         try(var reader=traits.open(traitColumns)) {
             QMatrixRowSource.Block row;while((row=reader.readBlock(1))!=null) {
                 String id=row.rowIds()[0];requireTsv(id);
                 if(conditional)QPooledConditionalRunner.requireDelimited(id);
                 if(requested!=null){if(!requested.contains(id))continue;found.add(id);}
-                if(cis!=null)cis.rows(id);
                 int[] mask=observedMask(row.values()[0],id);
+                if(cis!=null) {
+                    int[] rows=cis.rows(id);
+                    if(prior!=null)prior.resolve(id,QPooledConditionalRunner.maskHash(mask,genotypes.metadata().sampleIds(),genotypeColumns),rows,sourceIds);
+                }
                 try{model.geometry(mask);}catch(QPooledPedigreeModel.Unestimable error){if(!config.getSkipUnestimableTraits())throw error;}
             }
         }
