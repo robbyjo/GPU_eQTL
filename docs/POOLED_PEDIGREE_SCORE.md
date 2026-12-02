@@ -1,5 +1,7 @@
 # Pooled pedigree-block score analysis
 
+For pooled rare-variant window and set tests, see [Pooled pedigree SKAT](POOLED_SKAT.md).
+
 This opt-in single-variant mode fits one Gaussian REML null per trait, with an
 additive pedigree covariance in one named cohort and a separate residual
 variance in every cohort. It uses exact observed-sample masks, FP64 score

@@ -60,11 +60,22 @@ public class QeQTLAnalysisConfig {
 
         if(traitBatch>1&&(!block||getTraitPositionsFilename()!=null||getPredictorMissingPolicy()!=QMissingValuePolicy.ERROR))
             throw new IllegalArgumentException("mixed-trait-batch-size > 1 requires genome-wide pedigree-block score and predictor-missing error");
+        boolean pooledSkat = block && getAnalysisMethod() == QSetTestMethod.SKAT;
+        if (pooledSkat) {
+            QPooledSkatRunner.cutoffs(this);
+            if (conditional || traitBatch != 1 || get("set_null_fitter") != null
+                    || getTraitPositionsFilename() != null || get("mixed_cis_window") != null)
+                throw new IllegalArgumentException("Pooled SKAT tests the supplied complete sets/windows per trait panel; conditional, batched, set-null-fitter and single-variant cis switches are incompatible");
+            if (!java.util.Set.of("shared", "direct").contains(mIni.getOrDefault("pooled_skat_schedule","shared")))
+                throw new IllegalArgumentException("pooled-skat-schedule must be shared or direct");
+        } else if (get("pooled_skat_maf_cutoffs") != null || get("pooled_skat_schedule") != null) {
+            throw new IllegalArgumentException("Pooled SKAT settings require --analysis skat --mixed-null-fitter pedigree-block");
+        }
         if(block) {
-            if(!getMixedModel().equals("score")||getAnalysisMethod().isSetTest()||getPedigreeFilename()==null
+            if(!getMixedModel().equals("score")||(getAnalysisMethod().isSetTest() && !pooledSkat)||getPedigreeFilename()==null
                 ||getRelationshipMatrixFilename()!=null||getRandomCovariates()!=null||getCovariateFilename()==null
                 ||get("residual_group_column")==null||get("pedigree_group")==null)
-                throw new IllegalArgumentException("pedigree-block requires single-SNP mixed-model score, pedigree, covariates, residual-group-column and pedigree-group; no GRM or extra random kernels");
+                throw new IllegalArgumentException("pedigree-block requires single-variant or SKAT mixed-model score, pedigree, covariates, residual-group-column and pedigree-group; no GRM or extra random kernels");
             if(!java.util.Set.of(QMissingValuePolicy.ERROR,QMissingValuePolicy.MEAN,QMissingValuePolicy.ZERO).contains(getPredictorMissingPolicy()))
                 throw new IllegalArgumentException("pedigree-block predictor missingness must be error, mean or zero");
             if(!getFrequencyScope().equals("aligned"))throw new IllegalArgumentException("pedigree-block currently requires aligned-cohort frequency QC");

@@ -40,7 +40,7 @@ final class QPooledScoreRunner {
         QPooledConditionalRunner.requireRequestedFound(requested,found);
         System.out.println("Pooled alignment, pedigree, observed-mask rank/DF, covariance identifiability and cis metadata validated; no fit or scan.");
     }
-    private static int[] observedMask(double[] complete,String id) {
+    static int[] observedMask(double[] complete,String id) {
         for(double v:complete)if(Double.isInfinite(v))throw new IllegalArgumentException("Infinite trait value: "+id);
         return java.util.stream.IntStream.range(0,complete.length).filter(i->!QMissingnessScan.isMissing(complete[i])).toArray();
     }
@@ -114,7 +114,7 @@ final class QPooledScoreRunner {
         }
         }
     }
-    private static FileLock acquire(FileChannel owner)throws IOException {
+    static FileLock acquire(FileChannel owner)throws IOException {
         try{FileLock lock=owner.tryLock();if(lock==null)throw new IOException("Another process owns this pooled checkpoint");return lock;}
         catch(OverlappingFileLockException error){throw new IOException("Another pooled scan in this JVM owns this checkpoint",error);}
     }

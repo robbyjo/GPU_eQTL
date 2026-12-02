@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add pooled pedigree SKAT with overlapping-window and nested MAF cutoff reuse, exact duplicate dosage compression, a direct reference schedule, and shared compatible per-trait nulls. See [pooled SKAT](docs/POOLED_SKAT.md).
+
 ## [1.9.3.6](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.3.6) — 2026-11-30
 
 - Add opt-in `--conditional-backward final` for a forward pass followed by
