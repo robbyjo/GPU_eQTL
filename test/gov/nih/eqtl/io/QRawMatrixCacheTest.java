@@ -26,6 +26,62 @@ class QRawMatrixCacheTest {
     @TempDir Path temporaryDirectory;
 
     @Test
+    void failedSourceCloseDoesNotPublishRawCache() throws Exception {
+        Path directory = temporaryDirectory.resolve("failed-close");
+        var source = matrixSource(new String[]{"S1", "S2"}, new String[]{"v1"},
+            new double[][]{{0, 2}});
+        IOException failure = assertThrows(IOException.class, () ->
+            QRawMatrixCache.openOrBuild(directory, "close-failure", failOnClose(source),
+                null, 1, false));
+        assertEquals("injected source close failure", failure.getMessage());
+        try (var files = Files.list(directory)) {
+            assertEquals(0, files.count(), "A failed build must leave no published or temporary cache");
+        }
+    }
+
+    @Test
+    void failedRebuildClosePreservesExistingCacheAndIndex() throws Exception {
+        Path directory = temporaryDirectory.resolve("failed-rebuild-close");
+        var source = matrixSource(new String[]{"S1", "S2"}, new String[]{"v1"},
+            new double[][]{{0, 2}});
+        Path path;
+        try (var cache = QRawMatrixCache.openOrBuild(directory, "close-failure", source,
+                null, 1, false)) {
+            path = cache.path();
+            cache.indexedRowIds();
+        }
+        Path index = path.resolveSibling(path.getFileName() + ".idx");
+        byte[] original = Files.readAllBytes(path), originalIndex = Files.readAllBytes(index);
+        var replacement = matrixSource(new String[]{"S1", "S2"}, new String[]{"v1"},
+            new double[][]{{2, 0}});
+        assertThrows(IOException.class, () -> QRawMatrixCache.openOrBuild(directory,
+            "close-failure", failOnClose(replacement), null, 1, true));
+        assertArrayEquals(original, Files.readAllBytes(path));
+        assertArrayEquals(originalIndex, Files.readAllBytes(index));
+        try (var files = Files.list(directory)) {
+            assertEquals(2, files.count(), "Failed replacement must remove its temporary file");
+        }
+    }
+
+    private static QMatrixRowSource failOnClose(QMatrixRowSource source) {
+        return new QMatrixRowSource() {
+            public Metadata metadata() { return source.metadata(); }
+            public BlockReader open(int[] columns) throws IOException {
+                BlockReader reader = source.open(columns);
+                return new BlockReader() {
+                    public Block readBlock(int maximumRows) throws IOException {
+                        return reader.readBlock(maximumRows);
+                    }
+                    public void close() throws IOException {
+                        reader.close();
+                        throw new IOException("injected source close failure");
+                    }
+                };
+            }
+        };
+    }
+
+    @Test
     void bulkWritesMatchLegacyBytesAcrossBlocksAndFloatingPointEdgeCases() throws Exception {
         String[] samples = {"S0", "S1", "S2", "S3"};
         String[] ids = {"variant-\u03b1", "variant-\u0000", "variant-long-REF-ALT"};

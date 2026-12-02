@@ -361,6 +361,10 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
             }
             output.flush();
             complete = true;
+        } catch (IOException | RuntimeException | Error failure) {
+            // Resource-close failures happen after the body has marked completion.
+            complete = false;
+            throw failure;
         } finally {
             if (complete)
                 moveAtomically(temporary, indexPath);
@@ -516,6 +520,10 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
                     + source.metadata().rowCount() + ", found " + written);
             output.flush();
             complete = true;
+        } catch (IOException | RuntimeException | Error failure) {
+            // Publish only if the source reader and output both closed successfully.
+            complete = false;
+            throw failure;
         } finally {
             if (complete)
                 moveAtomically(temporary, cachePath);
