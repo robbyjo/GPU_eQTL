@@ -182,6 +182,37 @@ class QConditionalTransTest {
         run(all);
         assertTrue(Files.readAllLines(root.resolve("out.csv.conditional.tsv")).get(1).contains("\tall\t3\t2\t"));
     }
+    @Test void aliasedCisHitsAcrossBatchesRetainTheSameModel(@TempDir Path root)throws Exception {
+        var config=fixture(root);config.set("cis_conditioning","all");
+        output(config,root,"baseline.csv");run(config);
+        var baseline=results(root,"baseline.csv");
+        Path genotypes=root.resolve("g.csv");var lines=Files.readAllLines(genotypes);
+        String dosages=lines.get(1).substring(lines.get(1).indexOf(','));
+        for(int i=0;i<130;i++)lines.add("1:"+(51+i)+":A:T"+dosages);
+        Files.write(genotypes,lines);
+        config.set("genotype_block_rows","130");output(config,root,"batched.csv");run(config);
+        var actual=results(root,"batched.csv");assertEquals(baseline.size(),actual.size());
+        for(int i=0;i<actual.size();i++) {
+            assertEquals(baseline.get(i)[0],actual.get(i)[0]);assertEquals(baseline.get(i)[1],actual.get(i)[1]);
+            for(int col:new int[]{4,5,6,7,18,19,20})
+                assertEquals(Double.parseDouble(baseline.get(i)[col]),Double.parseDouble(actual.get(i)[col]),2e-6);
+            assertEquals(baseline.get(i)[17],actual.get(i)[17]);
+        }
+        var audit=Files.readAllLines(root.resolve("batched.csv.conditional.tsv"));
+        var header=Arrays.asList(audit.get(0).split("\t"));
+        for(String line:audit.subList(1,audit.size())) {
+            String[] row=line.split("\t",-1);if(row[0].equals("trans-only.1"))continue;
+            assertEquals("133",row[header.indexOf("CisHits")]);
+            assertEquals("2",row[header.indexOf("CisAddedRank")]);
+            assertEquals(133,row[header.indexOf("FixedCisVariants")].split(";").length);
+        }
+    }
+    @Test void pooledSkatAndConditionalSelectionRequireSeparateRuns(@TempDir Path root)throws Exception {
+        var config=fixture(root);config.set("analysis","skat");config.set("pooled_skat_maf_cutoffs","0.01");
+        assertThrows(IllegalArgumentException.class,config::requireSupportedAnalysisModel);
+        config.set("conditional_trans","false");config.set("conditional_cis","true");
+        assertThrows(IllegalArgumentException.class,config::requireSupportedAnalysisModel);
+    }
     @Test void incompatibleOptionsAndUnfinishedOnDemandCisFail(@TempDir Path root)throws Exception {
         var config=fixture(root);
         config.set("conditional_cis","true");assertThrows(IllegalArgumentException.class,config::requireSupportedAnalysisModel);

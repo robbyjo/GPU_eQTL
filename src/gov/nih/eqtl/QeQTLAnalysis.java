@@ -1111,6 +1111,17 @@ public class QeQTLAnalysis implements IJobOwner
 				setDesign = new double[alignment.sampleCount()][1];
 				for (double[] row : setDesign) row[0] = 1.0;
 			}
+			if (config.getMixedNullFitter().equals("pedigree-block")) {
+				var pooled = QPooledPedigreeModel.create(config, setDesign, covariates, retainedCovariateRows, canonicalSampleIds);
+				if (config.getValidateOnly()) {
+					QPooledScoreRunner.validate(config, pooled, unfilledPredictorSource, predictorColumnOrder,
+						expressionSource, alignment.expressionColumnOrder());
+				} else {
+					QPooledSkatRunner.run(config, pooled, setDefinitions, unfilledPredictorSource, predictorColumnOrder,
+						expressionSource, alignment.expressionColumnOrder(), mContexts);
+				}
+				return;
+			}
 			QMixedModel setMixedModel = config.getMixedModel().equals("none") ? null
 				: QMixedModel.create(config, setDesign, covariates, retainedCovariateRows, canonicalSampleIds);
 			if (config.getValidateOnly()) {

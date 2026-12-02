@@ -446,6 +446,21 @@ final class QPooledPedigreeModel {
             // fitted model and serialized state do not change with this score basis.
             try(var algebra=SpectralLinearAlgebra.open()){scoreBasis=algebra.projectResidual(design,new double[n],n,p).orthonormalColumns();}
         }
+        /** Rows in rotated, whitened sample coordinates. Their Gram matrix is G' P G. */
+        double[][] skatResiduals(double[][] centered, gov.nih.eqtl.settest.QSetMatrixOperations products) {
+            double[][] whitened = geometry.rotateRows(centered);
+            for (double[] row : whitened)
+                for (int i = 0; i < row.length; i++) row[i] *= sqrtWeights[i];
+            double[][] basis = new double[geometry.n][geometry.p];
+            for (int i = 0; i < basis.length; i++)
+                System.arraycopy(scoreBasis, i * geometry.p, basis[i], 0, geometry.p);
+            return products.residualize(whitened, basis);
+        }
+        double[] skatResponse() {
+            double[] response = new double[py.length];
+            for (int i = 0; i < py.length; i++) response[i] = py[i] / sqrtWeights[i];
+            return response;
+        }
         double[][] scoreColumns(){int n=geometry.n,p=geometry.p;double[][] result=new double[n][p+1];for(int i=0;i<n;i++){result[i][0]=py[i];for(int a=0;a<p;a++)result[i][a+1]=sqrtWeights[i]*scoreBasis[i*p+a];}return result;}
         double[] products(double[] rotated){int p=geometry.p;double[] result=new double[p+1];for(int i=0;i<rotated.length;i++){result[0]+=rotated[i]*py[i];for(int a=0;a<p;a++)result[a+1]+=rotated[i]*sqrtWeights[i]*scoreBasis[i*p+a];}return result;}
         Association score(double[] rotated,double[] products){
