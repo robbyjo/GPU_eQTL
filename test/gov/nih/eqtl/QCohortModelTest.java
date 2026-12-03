@@ -122,6 +122,7 @@ class QCohortModelTest {
             values.put("expression_block_rows", "16");
         }
         QeQTLAnalysis.config = new QeQTLAnalysisConfig(values);
+        QeQTLProfiler previousProfiler = QeQTLAnalysis.profiler;
         QeQTLAnalysis.profiler = new QeQTLProfiler(false);
         QeQTLAnalysis.gpuPrecision = GpuPrecision.FP64;
         QeQTLAnalysis.residualizationMode = QResidualizationMode.CPU;
@@ -139,7 +140,7 @@ class QCohortModelTest {
             context.close();
             QeQTLAnalysis.mContexts = null;
             QeQTLAnalysis.config = null;
-            QeQTLAnalysis.profiler = null;
+            QeQTLAnalysis.profiler = previousProfiler;
             QeQTLAnalysis.residualizationMode = QResidualizationMode.AUTO;
             if (previousBlas == null) System.clearProperty(CpuBackend.BLAS_PROPERTY);
             else System.setProperty(CpuBackend.BLAS_PROPERTY, previousBlas);
