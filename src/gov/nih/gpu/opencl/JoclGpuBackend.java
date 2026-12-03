@@ -34,10 +34,6 @@ import static org.jocl.CL.clGetPlatformInfo;
 public final class JoclGpuBackend implements GpuBackend {
 	private static final int CL_PLATFORM_NOT_FOUND_KHR = -1001;
 
-	static {
-		CL.setExceptionsEnabled(false);
-	}
-
 	@Override
 	public String getName() {
 		return "opencl";
@@ -51,12 +47,15 @@ public final class JoclGpuBackend implements GpuBackend {
 	@Override
 	public List<GpuDevice> discoverGpuDevices() {
 		try {
+			// Loading CL initializes the native binding and can fail on CPU-only hosts.
+			CL.setExceptionsEnabled(false);
 			int[] platformCount = new int[1];
 			int status = clGetPlatformIDs(0, null, platformCount);
-			if (status == CL_PLATFORM_NOT_FOUND_KHR || platformCount[0] == 0) {
+			if (status == CL_PLATFORM_NOT_FOUND_KHR) {
 				return Collections.emptyList();
 			}
 			check(status, "clGetPlatformIDs");
+			if (platformCount[0] == 0) return Collections.emptyList();
 
 			cl_platform_id[] platforms = new cl_platform_id[platformCount[0]];
 			check(clGetPlatformIDs(platforms.length, platforms, null), "clGetPlatformIDs");
@@ -64,10 +63,11 @@ public final class JoclGpuBackend implements GpuBackend {
 			for (cl_platform_id platform : platforms) {
 				int[] deviceCount = new int[1];
 				status = clGetDeviceIDs(platform, CL_DEVICE_TYPE_GPU, 0, null, deviceCount);
-				if (status == CL_DEVICE_NOT_FOUND || deviceCount[0] == 0) {
+				if (status == CL_DEVICE_NOT_FOUND) {
 					continue;
 				}
 				check(status, "clGetDeviceIDs");
+				if (deviceCount[0] == 0) continue;
 				cl_device_id[] ids = new cl_device_id[deviceCount[0]];
 				check(clGetDeviceIDs(platform, CL_DEVICE_TYPE_GPU, ids.length, ids, null), "clGetDeviceIDs");
 				for (cl_device_id id : ids) {
@@ -75,7 +75,7 @@ public final class JoclGpuBackend implements GpuBackend {
 				}
 			}
 			return Collections.unmodifiableList(devices);
-		} catch (UnsatisfiedLinkError e) {
+		} catch (LinkageError e) {
 			throw new GpuException("The system OpenCL loader could not be loaded. Install a vendor GPU driver with OpenCL support.", e);
 		}
 	}

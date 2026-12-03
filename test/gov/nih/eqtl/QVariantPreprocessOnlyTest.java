@@ -19,6 +19,29 @@ import org.junit.jupiter.api.io.TempDir;
 
 class QVariantPreprocessOnlyTest {
     @Test
+    void rejectsOverlappingReportsAndInputsBeforeWritingQc(@TempDir Path directory) throws Exception {
+        Path genotype = Files.copy(Path.of("test/resources/variant-reference/genotype.vcf"), directory.resolve("g.vcf"));
+        Path expression = Files.copy(Path.of("test/resources/variant-reference/expression.csv"), directory.resolve("e.csv"));
+        String original = Files.readString(expression);
+        Path report = directory.resolve("qc.tsv");
+        Map<String, String> options = new LinkedHashMap<>();
+        options.put("ini.path", directory + java.io.File.separator);
+        options.put("variant_qc_output", report.toString());
+        options.put("preprocess_only", "true");
+        for (Path conflictingPath : List.of(report, expression)) {
+            options.put("missingness_qc_output", conflictingPath.toString());
+            QeQTLAnalysis.config = new QeQTLAnalysisConfig(options);
+            Class<? extends Exception> failureType = conflictingPath.equals(report) ? IllegalArgumentException.class : IOException.class;
+            Exception error = assertThrows(failureType, () ->
+                QeQTLAnalysis.runMatrixAnalysis(new QeQTLAnalysis(), genotype.toString(), expression.toString(),
+                    null, null, null, "none", Double.NaN, 0, true, 0, 1, "vcf"));
+            assertTrue(error.getMessage().contains("overlaps"), error::getMessage);
+            assertEquals(original, Files.readString(expression));
+            assertFalse(Files.exists(report));
+        }
+    }
+
+    @Test
     void defaultMacTwentyIsAppliedToTheAlignedVcfCohort(@TempDir Path directory)
         throws Exception {
         Path genotype = Path.of("test/resources/variant-reference/genotype.vcf")
@@ -86,11 +109,18 @@ class QVariantPreprocessOnlyTest {
         byte[] first = Files.readAllBytes(rawCaches.get(0));
         FileTime modified = Files.getLastModifiedTime(rawCaches.get(0));
 
+        Path output = directory.resolve("results.csv");
+        QeQTLAnalysis.config.set("analysis", "burden");
+        QeQTLAnalysis.config.set("window_size", "100");
+        QeQTLAnalysis.config.set("output_file", output.toString());
         QeQTLAnalysis.runMatrixAnalysis(new QeQTLAnalysis(), genotype.toString(),
             expression.toString(), null, null, null, "none", Double.NaN, 0,
             true, 0, 1, "vcf");
         assertEquals(modified, Files.getLastModifiedTime(rawCaches.get(0)));
         assertTrue(java.util.Arrays.equals(first, Files.readAllBytes(rawCaches.get(0))));
+        assertFalse(Files.exists(output));
+        assertFalse(Files.exists(Path.of(output + ".sets.tsv")));
+        assertFalse(Files.exists(Path.of(output + ".checkpoint")));
     }
 
     @Test

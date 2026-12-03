@@ -13,13 +13,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -30,9 +30,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Read-only cache inventory and conservative, recoverable stale-artifact pruning. */
 final class QCacheManager {
@@ -44,6 +49,12 @@ final class QCacheManager {
 
     private static final DateTimeFormatter TRASH_STAMP = DateTimeFormatter
         .ofPattern("uuuuMMdd-HHmmss'Z'").withZone(ZoneOffset.UTC);
+
+    private static final String REPORT_HEADER = "type\tpath\tbytes\tmodified_utc\tsha256\tintegrity\taction";
+    private static final Pattern TEMPORARY_CACHE = Pattern.compile(
+        "(.*\\.(?:qcache|qraw(?:\\.idx)?|qmiss|qpvs))\\d+\\.partial", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ROTATION_CACHE = Pattern.compile(
+        ".*-([0-9a-f]{64})\\.qraw", Pattern.CASE_INSENSITIVE);
 
     private QCacheManager() { }
 
@@ -59,26 +70,44 @@ final class QCacheManager {
             throw new IllegalArgumentException("--prune-cache requires --prune-cache-older-than-days of at least 1");
         Instant cutoff = options.prune() ? Instant.now().minusSeconds(
             Math.multiplyExact((long) options.olderThanDays(), 24L * 60 * 60)) : Instant.MIN;
-        Path trash = root.resolve(".trash").resolve(TRASH_STAMP.format(Instant.now())).normalize();
+        Path trashRoot = root.resolve(".trash");
+        Path trash = null;
+        Path report = options.report() == null ? root.resolve("cache-inventory.tsv")
+            : options.report().toAbsolutePath().normalize();
+        if (report.startsWith(trashRoot) || !classify(report).equals("other"))
+            throw new IllegalArgumentException("Cache report would overwrite a cache or checkpoint artifact: " + report);
+        if (Files.exists(report, LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.isRegularFile(report, LinkOption.NOFOLLOW_LINKS))
+                throw new IOException("Expected a regular cache inventory file: " + report);
+            try (InputStream input = Files.newInputStream(report)) {
+                // Read only the header so an accidentally selected binary file or long line is bounded.
+                byte[] header = REPORT_HEADER.getBytes(StandardCharsets.UTF_8);
+                if (!java.util.Arrays.equals(header, input.readNBytes(header.length))
+                    || "\r\n".indexOf(input.read()) < 0)
+                    throw new IOException("Existing cache report path is not an inventory: " + report);
+            }
+        }
         List<Path> files;
         try (var stream = Files.walk(root)) {
             files = stream.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                .filter(path -> !path.startsWith(root.resolve(".trash")))
+                .filter(path -> !path.startsWith(trashRoot) && !path.equals(report))
                 .sorted(Comparator.comparing(path -> root.relativize(path).toString()))
                 .toList();
         }
+        byte[] hashBuffer = new byte[64 * 1024];
         List<Entry> entries = new ArrayList<>();
         long bytes = 0, candidates = 0, candidateBytes = 0, moved = 0, movedBytes = 0, locked = 0;
         for (Path path : files) {
-            long size = Files.size(path);
+            BasicFileAttributes original = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            long size = original.size();
             bytes = Math.addExact(bytes, size);
-            FileTime modified = Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS);
+            FileTime modified = original.lastModifiedTime();
             String type = classify(path);
             String digest = "";
             String integrity = "not-cache-artifact";
-            if (!type.equals("other") && !type.equals("lock")) {
+            if (isPrunable(type)) {
                 try {
-                    digest = sha256(path);
+                    digest = sha256(path, hashBuffer);
                     integrity = size == 0 ? "empty" : "readable-sha256";
                 } catch (IOException error) {
                     integrity = "unreadable:" + oneLine(error.getMessage());
@@ -90,30 +119,38 @@ final class QCacheManager {
             if (stale) {
                 candidates++;
                 candidateBytes = Math.addExact(candidateBytes, size);
-                if (hasActiveLock(root, path, files)) {
-                    action = "skip-active-lock";
-                    locked++;
-                } else if (!integrity.equals("readable-sha256")) {
-                    action = "skip-integrity-" + integrity;
-                } else if (!options.apply()) {
-                    action = "would-move-to-trash";
-                } else {
-                    Path relative = root.relativize(path);
-                    Path destination = trash.resolve(relative).normalize();
-                    requireInside(root, path);
-                    requireInside(trash, destination);
-                    if (destination.getParent() != null) Files.createDirectories(destination.getParent());
-                    Files.move(path, destination, StandardCopyOption.ATOMIC_MOVE);
-                    action = "moved-to-trash:" + root.relativize(destination);
-                    moved++;
-                    movedBytes = Math.addExact(movedBytes, size);
+                try (LockScope scope = new LockScope()) {
+                    if (!scope.acquire(root, path)) {
+                        action = "skip-active-lock";
+                        locked++;
+                    } else if (!integrity.equals("readable-sha256")) {
+                        action = "skip-integrity-" + integrity;
+                    } else if (!unchanged(path, original)) {
+                        action = "skip-changed-during-inspection";
+                    } else if (!options.apply()) {
+                        action = "would-move-to-trash";
+                    } else {
+                        if (trash == null) {
+                            Files.createDirectories(trashRoot);
+                            if (!Files.isDirectory(trashRoot, LinkOption.NOFOLLOW_LINKS))
+                                throw new IOException("Cache trash must be a directory inside the cache: " + trashRoot);
+                            trash = Files.createTempDirectory(trashRoot, TRASH_STAMP.format(Instant.now()) + "-");
+                        }
+                        Path relative = root.relativize(path);
+                        Path destination = trash.resolve(relative).normalize();
+                        requireInside(root, path);
+                        requireInside(trash, destination);
+                        if (destination.getParent() != null) Files.createDirectories(destination.getParent());
+                        Files.move(path, destination, StandardCopyOption.ATOMIC_MOVE);
+                        action = "moved-to-trash:" + root.relativize(destination);
+                        moved++;
+                        movedBytes = Math.addExact(movedBytes, size);
+                    }
                 }
             }
             entries.add(new Entry(root.relativize(path), type, size, modified,
                 digest, integrity, action));
         }
-        Path report = options.report() == null ? root.resolve("cache-inventory.tsv")
-            : options.report().toAbsolutePath().normalize();
         writeReport(report, entries);
         Map<String, long[]> totals = new LinkedHashMap<>();
         for (Entry entry : entries) {
@@ -129,23 +166,29 @@ final class QCacheManager {
             System.out.println("Stale prune: candidates=" + candidates + " ("
                 + humanBytes(candidateBytes) + "), active-lock skips=" + locked
                 + (options.apply() ? ", moved=" + moved + " (" + humanBytes(movedBytes)
-                    + ") to " + trash : ", dry-run; use --apply-cache-prune to move candidates"));
+                    + ")" + (trash == null ? "" : " to " + trash) : ", dry-run; use --apply-cache-prune to move candidates"));
         return new Summary(files.size(), bytes, candidates, candidateBytes, moved, movedBytes, locked);
     }
 
     private static void writeReport(Path report, List<Entry> entries) throws IOException {
         if (report.getParent() != null) Files.createDirectories(report.getParent());
-        try (BufferedWriter writer = Files.newBufferedWriter(report, StandardCharsets.UTF_8)) {
-            writer.write("type\tpath\tbytes\tmodified_utc\tsha256\tintegrity\taction\n");
-            for (Entry entry : entries) {
-                writer.write(entry.type()); writer.write('\t');
-                writer.write(entry.path().toString()); writer.write('\t');
-                writer.write(Long.toString(entry.bytes())); writer.write('\t');
-                writer.write(entry.modified().toInstant().toString()); writer.write('\t');
-                writer.write(entry.sha256()); writer.write('\t');
-                writer.write(entry.integrity()); writer.write('\t');
-                writer.write(entry.action()); writer.newLine();
+        Path temporary = Files.createTempFile(report.getParent(), ".inventory-", ".partial");
+        try {
+            try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+                writer.write(REPORT_HEADER); writer.write('\n');
+                for (Entry entry : entries) {
+                    writer.write(entry.type()); writer.write('\t');
+                    writer.write(entry.path().toString()); writer.write('\t');
+                    writer.write(Long.toString(entry.bytes())); writer.write('\t');
+                    writer.write(entry.modified().toInstant().toString()); writer.write('\t');
+                    writer.write(entry.sha256()); writer.write('\t');
+                    writer.write(entry.integrity()); writer.write('\t');
+                    writer.write(entry.action()); writer.newLine();
+                }
             }
+            QAnalysisCheckpoint.moveAtomically(temporary, report);
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 
@@ -156,50 +199,79 @@ final class QCacheManager {
         if (name.endsWith(".qraw") || name.endsWith(".qraw.idx")) return "aligned-raw";
         if (name.endsWith(".qmiss")) return "missingness";
         if (name.endsWith(".qpvs")) return "pattern-variant-statistics";
-        if (name.endsWith(".partial") || name.endsWith(".part")) return "partial";
+        if (TEMPORARY_CACHE.matcher(name).matches()) return "partial-cache";
+        if (name.endsWith(".partial") || name.endsWith(".part")) return "unclassified-part";
         return "other";
     }
 
     private static boolean isPrunable(String type) {
-        return !(type.equals("other") || type.equals("lock"));
+        return !(type.equals("other") || type.equals("lock") || type.equals("unclassified-part"));
     }
 
-    private static boolean hasActiveLock(Path root, Path candidate, List<Path> files) {
-        Path sibling = candidate.resolveSibling(candidate.getFileName() + ".lock");
-		if (Files.exists(sibling, LinkOption.NOFOLLOW_LINKS) && isActiveLock(sibling)) return true;
-        for (Path lock : files) {
-            if (!classify(lock).equals("lock")) continue;
-            Path parent = lock.getParent();
-			String lockName = lock.getFileName().toString();
-			if (parent != null && (lockName.equals(".lock") || lockName.equals("lock"))) {
-				if (candidate.startsWith(parent) && isActiveLock(lock)) return true;
-			} else if (lockName.toLowerCase(Locale.ROOT).endsWith(".lock")) {
-				Path protectedPath = lock.resolveSibling(
-					lockName.substring(0, lockName.length() - ".lock".length()));
-				if (candidate.equals(protectedPath) && isActiveLock(lock)) return true;
-			}
+    private static boolean unchanged(Path path, BasicFileAttributes original) throws IOException {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return false;
+        BasicFileAttributes current = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        return original.size() == current.size() && original.lastModifiedTime().equals(current.lastModifiedTime())
+            && Objects.equals(original.fileKey(), current.fileKey());
+    }
+
+    /** Retain all established ownership locks until the prune decision and move have finished. */
+    private static final class LockScope implements AutoCloseable {
+        private final List<FileChannel> channels = new ArrayList<>();
+
+        boolean acquire(Path root, Path candidate) {
+            String name = candidate.getFileName().toString();
+            Set<Path> lockPaths = new LinkedHashSet<>();
+            lockPaths.add(candidate.resolveSibling(name + ".lock"));
+            Matcher temporary = TEMPORARY_CACHE.matcher(name);
+            if (temporary.matches()) {
+                name = temporary.group(1);
+                lockPaths.add(candidate.resolveSibling(name + ".lock"));
+            }
+            if (name.toLowerCase(Locale.ROOT).endsWith(".qraw.idx")) {
+                name = name.substring(0, name.length() - ".idx".length());
+                lockPaths.add(candidate.resolveSibling(name + ".lock"));
+            }
+            Matcher rotated = ROTATION_CACHE.matcher(name);
+            if (rotated.matches()) lockPaths.add(candidate.resolveSibling(rotated.group(1) + ".lock"));
+            for (Path parent = candidate.getParent(); parent != null && parent.startsWith(root); parent = parent.getParent()) {
+                lockPaths.add(parent.resolve(".lock"));
+                lockPaths.add(parent.resolve("lock"));
+            }
+            for (Path lockPath : lockPaths) {
+                if (Files.notExists(lockPath, LinkOption.NOFOLLOW_LINKS)) continue;
+                try {
+                    FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                    channels.add(channel);
+                    if (channel.tryLock() == null) return false;
+                } catch (OverlappingFileLockException | IOException unavailable) {
+                    return false;
+                }
+            }
+            return true;
         }
-        return false;
+
+        @Override public void close() throws IOException {
+            IOException failure = null;
+            for (FileChannel channel : channels) {
+                try {
+                    channel.close();
+                } catch (IOException e) {
+                    if (failure == null) failure = e;
+                    else failure.addSuppressed(e);
+                }
+            }
+            if (failure != null) throw failure;
+        }
     }
 
-	private static boolean isActiveLock(Path path) {
-		try (FileChannel channel = FileChannel.open(path, StandardOpenOption.WRITE)) {
-			try (FileLock lock = channel.tryLock()) {
-				return lock == null;
-			}
-		} catch (OverlappingFileLockException | IOException error) {
-			return true;
-		}
-	}
-
-    private static String sha256(Path path) throws IOException {
+    private static String sha256(Path path, byte[] buffer) throws IOException {
         MessageDigest digest;
         try {
             digest = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException(error);
         }
-        byte[] buffer = new byte[1024 * 1024];
         try (InputStream input = new BufferedInputStream(Files.newInputStream(path))) {
             for (int count; (count = input.read(buffer)) >= 0; )
                 if (count > 0) digest.update(buffer, 0, count);

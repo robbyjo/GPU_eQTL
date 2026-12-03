@@ -9,6 +9,7 @@ package gov.nih.eqtl.io;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.DataInput;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
@@ -156,10 +157,6 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
         if (requested == null)
             throw new IllegalArgumentException("Requested raw-cache row IDs are required");
         int[] selected = validateColumns(columnOrder);
-        int[] outputIndex = new int[metadata.columnCount()];
-        java.util.Arrays.fill(outputIndex, -1);
-        for (int output = 0; output < selected.length; output++)
-            outputIndex[selected[output]] = output;
         RowIndex index = rowIndex();
         ArrayList<String> ids = new ArrayList<>();
         ArrayList<double[]> values = new ArrayList<>();
@@ -186,12 +183,8 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
                 checksum.update(numericBytes);
                 ByteBuffer numeric = ByteBuffer.wrap(numericBytes);
                 double[] selectedValues = new double[selected.length];
-                for (int column = 0; column < metadata.columnCount(); column++) {
-                    int output = outputIndex[column];
-                    if (output >= 0)
-                        selectedValues[output] = Double.longBitsToDouble(
-                            numeric.getLong(column * Double.BYTES));
-                }
+                for (int output = 0; output < selected.length; output++)
+                    selectedValues[output] = numeric.getDouble(selected[output] * Double.BYTES);
                 int expected = input.readInt();
                 if ((int) checksum.getValue() != expected)
                     throw new IOException("Aligned raw cache checksum failure at row " + row
@@ -377,7 +370,7 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
         return path.resolveSibling(path.getFileName().toString() + ".idx");
     }
 
-    private void validateHeader(RandomAccessFile input) throws IOException {
+    private void validateHeader(DataInput input) throws IOException {
         if (input.readInt() != MAGIC || input.readInt() != VERSION
             || !readString(input).equals(signature))
             throw new IOException("Aligned raw cache header changed: " + path);
@@ -394,29 +387,20 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
     private final class Reader implements BlockReader {
         private final DataInputStream input;
         private final int[] selectedColumns;
-        private final int[] outputIndex;
         private final byte[] numericBytes;
         private long rowsRead;
         private boolean closed;
 
         Reader(int[] selectedColumns) throws IOException {
             this.selectedColumns = selectedColumns;
-            outputIndex = new int[metadata.columnCount()];
-            java.util.Arrays.fill(outputIndex, -1);
-            for (int output = 0; output < selectedColumns.length; output++)
-                outputIndex[selectedColumns[output]] = output;
             numericBytes = new byte[Math.multiplyExact(metadata.columnCount(), Double.BYTES)];
             input = openInput(path);
-            if (input.readInt() != MAGIC || input.readInt() != VERSION
-                || !readString(input).equals(signature))
-                throw new IOException("Aligned raw cache header changed: " + path);
-            long rows = input.readLong();
-            int columns = input.readInt();
-            if (rows != metadata.rowCount() || columns != metadata.columnCount())
-                throw new IOException("Aligned raw cache dimensions changed: " + path);
-            for (int column = 0; column < columns; column++)
-                if (!readString(input).equals(metadata.sampleIds()[column]))
-                    throw new IOException("Aligned raw cache sample IDs changed: " + path);
+            try {
+                validateHeader(input);
+            } catch (IOException | RuntimeException | Error failure) {
+                input.close();
+                throw failure;
+            }
         }
 
         @Override
@@ -443,12 +427,8 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
                     input.readFully(numericBytes);
                     checksum.update(numericBytes);
                     ByteBuffer numeric = ByteBuffer.wrap(numericBytes);
-                    for (int column = 0; column < metadata.columnCount(); column++) {
-                        int output = outputIndex[column];
-                        if (output >= 0)
-                            values[row][output] = Double.longBitsToDouble(
-                                numeric.getLong(column * Double.BYTES));
-                    }
+                    for (int output = 0; output < selectedColumns.length; output++)
+                        values[row][output] = numeric.getDouble(selectedColumns[output] * Double.BYTES);
                     int expected = input.readInt();
                     if ((int) checksum.getValue() != expected)
                         throw new IOException("Aligned raw cache checksum failure at row "
@@ -540,7 +520,7 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
         writeBytes(output, value.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String readString(DataInputStream input) throws IOException {
+    private static String readString(DataInput input) throws IOException {
         return new String(readBytes(input), StandardCharsets.UTF_8);
     }
 
@@ -549,21 +529,7 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
         output.write(value);
     }
 
-    private static byte[] readBytes(DataInputStream input) throws IOException {
-        int length = input.readInt();
-        if (length < 0 || length > 16 * 1024 * 1024)
-            throw new IOException("Invalid aligned raw cache string length " + length);
-        byte[] value = input.readNBytes(length);
-        if (value.length != length)
-            throw new EOFException("Truncated aligned raw cache string");
-        return value;
-    }
-
-    private static String readString(RandomAccessFile input) throws IOException {
-        return new String(readBytes(input), StandardCharsets.UTF_8);
-    }
-
-    private static byte[] readBytes(RandomAccessFile input) throws IOException {
+    private static byte[] readBytes(DataInput input) throws IOException {
         int length = input.readInt();
         if (length < 0 || length > 16 * 1024 * 1024)
             throw new IOException("Invalid aligned raw cache string length " + length);
@@ -582,7 +548,7 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
         digest.update(value.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static Path cachePath(Path cacheDirectory, String signature,
+    public static Path cachePath(Path cacheDirectory, String signature,
         QMatrixRowSource source) {
         String sourceName = source.metadata().path().getFileName().toString()
             .replaceAll("[^A-Za-z0-9_.-]", "_");

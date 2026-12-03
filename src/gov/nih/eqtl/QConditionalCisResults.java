@@ -14,7 +14,7 @@ final class QConditionalCisResults {
     private record Trait(String status,int eligible,int signals,String mask,Set<String> ids) {}
     private final Map<String,Trait> traits=new HashMap<>();
 
-    static QConditionalCisResults load(QeQTLAnalysisConfig config) throws IOException {
+    static QConditionalCisResults load(QeQTLAnalysisConfig config,String dosageSuffix) throws IOException {
         String filename=config.getConditionalCisResultsFilename();
         if (filename==null) return null;
         Path csv=Path.of(filename), audit=Path.of(config.getConditionalCisAuditFilename());
@@ -27,12 +27,15 @@ final class QConditionalCisResults {
         }
         QConditionalCisResults result=new QConditionalCisResults();
         try (BufferedReader reader=Files.newBufferedReader(audit)) {
-            if (!QPooledConditionalRunner.AUDIT.equals(reader.readLine()))
-                throw new IOException("Expected conditional cis audit header in "+audit);
+            boolean tagged=!dosageSuffix.isEmpty();
+            if (!QPooledConditionalRunner.cisAuditHeader(dosageSuffix).equals(reader.readLine()))
+                throw new IOException("Expected a conditional cis audit compatible with this genotype QC in "+audit);
             String line;
             while ((line=reader.readLine())!=null) {
                 String[] v=line.split("\t",-1);
-                if (v.length!=12 || v[0].isBlank()) throw new IOException("Invalid conditional cis audit row");
+                if (v.length!=(tagged?13:12) || v[0].isBlank()) throw new IOException("Invalid conditional cis audit row");
+                if (tagged && !v[12].equals(dosageSuffix.substring(1)))
+                    throw new IOException("Conditional cis genotype QC differs for "+v[0]+"; regenerate the cis result and audit");
                 Trait trait=new Trait(v[6],Integer.parseInt(v[4]),Integer.parseInt(v[5]),v[11],new HashSet<>());
                 if (result.traits.putIfAbsent(v[0],trait)!=null) throw new IOException("Duplicate cis audit trait: "+v[0]);
             }

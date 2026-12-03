@@ -135,6 +135,13 @@ parts and hashes are checked again before final assembly. An interrupted trait
 is recomputed. `--checkpoint-dir`, `--resume`, and `--keep-checkpoints` apply;
 the default directory is `OUTPUT.mixed-checkpoint`.
 
+Region-limited VCF/BCF runs bind the index path and contents to the mixed-result
+checkpoint, including an adjacent index chosen automatically. For legacy score,
+REML, and pooled score, conditional, or SKAT runs that used automatic index
+discovery in v1.9.4 or earlier, preserve the prior outputs and select fresh
+result and checkpoint paths. Runs that explicitly supplied `--variant-index`
+already include the index in this check.
+
 Version 1.9.0.3 changes the OpenBLAS backend description while fixing its thread
 control. Because this description participates in the mixed-model execution
 identity, earlier OpenBLAS mixed-model checkpoints cannot be resumed with the
@@ -178,6 +185,13 @@ library bytes, SHA-256 and incorporated `org.jlinalg` namespace are unchanged.
 Mixed-model checkpoint signatures identify the new JLinAlg version, so older
 mixed-model checkpoints must be rebuilt rather than resumed.
 The existing CUDA/OpenCL/CPU backends continue to own association execution.
+
+For single-variant `--mixed-null-fitter legacy` score and REML scans, use fresh
+result and checkpoint paths when upgrading from v1.9.4 or earlier if sample
+alignment moved any selected VCF/BCF column from its original index.
+Those builds could apply the original column indices twice when reading a
+preprocessed raw cache. Recompute affected results with the aligned raw cache
+or the original variant input.
 All jars retain the upstream GPL notices under `META-INF/licenses` alongside
 the existing application and oneMKL notices. See `pom.xml` for hashes and URLs.
 

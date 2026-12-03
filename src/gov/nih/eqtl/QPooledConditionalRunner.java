@@ -17,6 +17,9 @@ final class QPooledConditionalRunner {
     private static String algorithm(QeQTLAnalysisConfig config){return (config.getConditionalTrans()?"pooled-conditional-trans-v1-fixed-cis":ALGORITHM)+(config.getConditionalBackward().equals("final")?";backward-final-v1":"");}
     static final String HEADER="SNP,Probe,N,DF,Effect,SE,Statistic,log10P,Test,Status,SelectionOrder,ForwardLog10P,ConditioningVariants,VarianceComponents,REMLLogLik,Iterations,MaxProjectedScore,Rank,JointEffect,JointSE,JointWaldLog10P,SampleMaskSHA256";
     static final String AUDIT="Trait\tN\tRank\tCohortN\tEligibleCisVariants\tSignals\tStatus\tRemainingMinLog10P\tNullFitsRequested\tScans\tSelectionTrace\tSampleMaskSHA256";
+    static String cisAuditHeader(String dosageSuffix) {
+        return dosageSuffix.isEmpty() ? AUDIT : AUDIT+"\tGenotypeQC";
+    }
     private static final String TRANS_AUDIT=AUDIT.replace("EligibleCisVariants","EligibleTransVariants")
         +"\tCisConditioning\tCisHits\tCisAddedRank\tFixedCisVariants";
     interface Locus {
@@ -37,16 +40,20 @@ final class QPooledConditionalRunner {
         QPooledPedigreeModel.Fit jointFit) { }
 
     static void run(QeQTLAnalysisConfig config,QPooledPedigreeModel model,QMatrixRowSource genotypes,
-        int[] genotypeColumns,QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts)throws Exception {
+        int[] genotypeColumns,QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts,QPooledResultCheckpoint.InputIdentity inputs)throws Exception {
         String stamp=QMixedModelRunner.sourceStamp(config);
-        String signature=QMixedModelRunner.signature(config,genotypeColumns,traitColumns,algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts));
+        String execution=algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts);
+        String dosageSuffix=inputs.dosageSuffix();
+        boolean trans=config.getConditionalTrans();
+        boolean taggedCis=!trans && !dosageSuffix.isEmpty();
+        if (taggedCis) execution+=";cis-audit-genotype-qc-v1";
         Path out=Path.of(config.getOutputFilename()).toAbsolutePath().normalize();
         Path checkpoint=config.getCheckpointDirectory()==null?Path.of(out+".conditional-checkpoint"):Path.of(config.getCheckpointDirectory());
         checkpoint=checkpoint.toAbsolutePath().normalize();Path ownerPath=checkpoint.resolveSibling(checkpoint.getFileName()+".owner.lock");
+        String signature=inputs.signature(config,traitColumns,execution,checkpoint);
         Files.createDirectories(ownerPath.getParent());
         Set<String> requested=readRequested(config.getConditionalTraitsFilename()),found=new HashSet<>();
-        boolean trans=config.getConditionalTrans();
-        QConditionalCisResults prior=QConditionalCisResults.load(config);
+        QConditionalCisResults prior=QConditionalCisResults.load(config,dosageSuffix);
         String cisMode=prior!=null?"unique-results":config.getCisConditioning();
         int count=Math.toIntExact(traits.metadata().rowCount()),block=config.getGenotypeBlockRows()>0?config.getGenotypeBlockRows():256;
         Path cache=config.getCacheDirectory()==null?Path.of(out+".conditional-cache"):Path.of(config.getCacheDirectory());
@@ -54,7 +61,8 @@ final class QPooledConditionalRunner {
         try(FileChannel owner=FileChannel.open(ownerPath,StandardOpenOption.CREATE,StandardOpenOption.WRITE);FileLock lock=acquire(owner);
             QPooledResultCheckpoint results=QPooledResultCheckpoint.open(checkpoint,signature,count,config.getResume());
             QPooledResultCheckpoint audits=QPooledResultCheckpoint.open(checkpoint.resolve("audit"),"conditional-audit-v1;"+signature,count,config.getResume(),checkpoint.resolveSibling(checkpoint.getFileName()+".uncommitted").resolve("audit"));
-            QRawMatrixCache raw=QRawMatrixCache.openOrBuild(cache.resolve("aligned-raw"),QRawMatrixCache.signature(genotypes,genotypeColumns),genotypes,genotypeColumns,block,config.getRebuildCache());
+            QRawMatrixCache raw=genotypes instanceof QRawMatrixCache existing ? existing :
+                QRawMatrixCache.openOrBuild(cache.resolve("aligned-raw"),QRawMatrixCache.signature(genotypes,genotypeColumns),genotypes,genotypeColumns,block,config.getRebuildCache());
             GpuContextPool pool=new GpuContextPool(contexts);var reader=traits.open(traitColumns)) {
             QPooledScoreRunner.compile(pool);
             String[] ids=raw.indexedRowIds();for(String id:ids)requireDelimited(id);
@@ -105,15 +113,16 @@ final class QPooledConditionalRunner {
                         report=trait+"\t"+mask.length+"\tNA\t"+model.cohortCounts(mask)+"\t"+rows.length+"\t0\tunestimable:"+clean(error.getMessage())+"\tNaN\t0\t0\t\t"+maskHash+"\n";
                     }
                 }
-                final String audit=trans?report.substring(0,report.length()-1)+"\t"+fixedAudit+"\n":report;
+                String extra=trans?"\t"+fixedAudit:taggedCis?"\t"+dosageSuffix.substring(1):"";
+                final String audit=report.substring(0,report.length()-1)+extra+"\n";
                 if(!audits.isComplete(t))audits.writeBlock(t,w->w.write(audit));
                 QMixedModelRunner.requireUnchanged(config,stamp);
                 System.out.println("Conditional "+(trans?"trans ":"cis ")+trait+": "+audit.strip());
             }
             if(reader.readBlock(1)!=null)throw new IOException("Conditional trait source grew");
             requireRequestedFound(requested,found);
-            if(!signature.equals(QMixedModelRunner.signature(config,genotypeColumns,traitColumns,algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts))))throw new IOException("Conditional inputs changed");
-            audits.assemble(Path.of(out+".conditional.tsv"),trans?TRANS_AUDIT:AUDIT);results.assemble(out,HEADER);
+            if(!signature.equals(inputs.signature(config,traitColumns,execution,checkpoint)))throw new IOException("Conditional inputs changed");
+            audits.assemble(Path.of(out+".conditional.tsv"),trans?TRANS_AUDIT:cisAuditHeader(dosageSuffix));results.assemble(out,HEADER);
             if(config.getKeepCheckpoints()){audits.compactCompleted();results.compactCompleted();}
             else {audits.removeCompleted();results.removeCompleted();}
         }

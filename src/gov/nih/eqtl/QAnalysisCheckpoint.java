@@ -96,43 +96,35 @@ public final class QAnalysisCheckpoint {
         if (archive != null) throw new IOException("Cannot overwrite a completed packed checkpoint");
         Path partial = partial(blockNumber);
         Files.deleteIfExists(partial);
-        boolean complete = false;
         try (Writer writer = new BufferedWriter(Files.newBufferedWriter(partial,
             StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), 1024 * 1024)) {
             action.write(writer);
-            writer.flush();
-            complete = true;
-        } finally {
-            if (complete)
-                moveAtomically(partial, part(blockNumber));
         }
+        moveAtomically(partial, part(blockNumber));
     }
 
     public void assemble(Path outputPath, String header) throws IOException {
-        if (archive != null) archive.verify();
-        for (int block = 0; block < totalBlocks; block++)
-            if (!isComplete(block))
-                throw new IOException("Cannot assemble output; genotype block " + block + " is incomplete");
         Path output = outputPath.toAbsolutePath().normalize();
         Path parent = output.getParent();
-        if (parent != null)
-            Files.createDirectories(parent);
+        Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, output.getFileName().toString(), ".partial");
-        boolean complete = false;
-        try (OutputStream destination = new BufferedOutputStream(Files.newOutputStream(temporary), 16 * 1024 * 1024)) {
-            destination.write(header.getBytes(StandardCharsets.UTF_8));
-            destination.write(System.lineSeparator().getBytes(StandardCharsets.UTF_8));
-            for (int block = 0; block < totalBlocks; block++) {
-                try (BufferedInputStream source = new BufferedInputStream(openPart(block), 16 * 1024 * 1024)) {
-                    source.transferTo(destination);
+        try {
+            try (OutputStream destination = new BufferedOutputStream(Files.newOutputStream(temporary), 1 << 20)) {
+                destination.write(header.getBytes(StandardCharsets.UTF_8));
+                destination.write(System.lineSeparator().getBytes(StandardCharsets.UTF_8));
+                if (archive == null) {
+                    for (int block = 0; block < totalBlocks; block++) {
+                        try (InputStream source = openPart(block)) {
+                            source.transferTo(destination);
+                        }
+                    }
+                } else {
+                    archive.copyVerifiedParts(directory, destination);
                 }
             }
-            complete = true;
+            moveAtomically(temporary, output);
         } finally {
-            if (complete)
-                moveAtomically(temporary, output);
-            else
-                Files.deleteIfExists(temporary);
+            Files.deleteIfExists(temporary);
         }
         if (!keepAfterSuccess)
             cleanCompletedFiles();
@@ -197,6 +189,11 @@ public final class QAnalysisCheckpoint {
             throw new IllegalArgumentException("Invalid checkpoint block " + blockNumber);
     }
 
+    static String storedSignature(Path directory) throws IOException {
+        Path manifest = directory.resolve(MANIFEST);
+        return Files.exists(manifest) ? load(manifest).getProperty("signature") : null;
+    }
+
     private static Properties load(Path manifest) throws IOException {
         Properties properties = new Properties();
         try (BufferedInputStream input = new BufferedInputStream(Files.newInputStream(manifest))) {
@@ -205,7 +202,7 @@ public final class QAnalysisCheckpoint {
         return properties;
     }
 
-    private static void moveAtomically(Path source, Path target) throws IOException {
+    static void moveAtomically(Path source, Path target) throws IOException {
         try {
             Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException e) {

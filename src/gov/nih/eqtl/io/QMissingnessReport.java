@@ -41,7 +41,6 @@ public final class QMissingnessReport {
         if (parent != null)
             Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, normalized.getFileName().toString(), ".partial");
-        boolean complete = false;
         try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
             writer.write("record_type\tmatrix\tentity_index\tentity_id\ttotal_values\tmissing_values\tmissing_rate\tpattern_id\tpattern_rows\tpolicy\tdetail\n");
             if (alignment != null)
@@ -71,13 +70,11 @@ public final class QMissingnessReport {
                             covariatePolicy, "");
             }
             writer.flush();
-            complete = true;
-        } finally {
-            if (complete)
-                moveAtomically(temporary, normalized);
-            else
-                Files.deleteIfExists(temporary);
+        } catch (IOException | RuntimeException | Error failure) {
+            Files.deleteIfExists(temporary);
+            throw failure;
         }
+        moveAtomically(temporary, normalized);
     }
 
     private static void writeAlignment(BufferedWriter writer, QSampleAlignment alignment)

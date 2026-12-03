@@ -54,12 +54,21 @@ public final class QDelimitedMatrixSource implements QMatrixRowSource {
         private boolean closed;
 
         private BlockReader(int[] requestedColumnOrder) throws IOException {
-            reader = createCsvReader();
-            if (!reader.readRecord()) {
-                close();
-                throw new IOException("Matrix file is empty: " + path);
-            }
             columnOrder = normalizeColumnOrder(requestedColumnOrder, metadata.columnCount());
+            reader = createCsvReader();
+            try {
+                if (!reader.readRecord())
+                    throw new IOException("Matrix file is empty: " + path);
+                String[] sampleIds = metadata.sampleIds();
+                validateFieldCount(reader.getColumnCount(), 1);
+                for (int sample = 0; sample < sampleIds.length; sample++)
+                    if (!sampleIds[sample].equals(reader.get(sample + 1)))
+                        throw new IOException("Matrix sample header changed at column "
+                            + (sample + 2) + " in " + path);
+            } catch (IOException | RuntimeException | Error failure) {
+                close();
+                throw failure;
+            }
         }
 
         public QMatrixRowSource.Block readBlock(int maximumRows) throws IOException {
@@ -72,16 +81,15 @@ public final class QDelimitedMatrixSource implements QMatrixRowSource {
             List<double[]> rows = new ArrayList<>(maximumRows);
             long blockOffset = nextRowOffset;
             while (rows.size() < maximumRows && reader.readRecord()) {
-                String[] tokens = reader.getValues();
                 long lineNumber = nextRowOffset + 2;
-                validateFieldCount(tokens, lineNumber);
-                String rowId = tokens[0].trim();
+                validateFieldCount(reader.getColumnCount(), lineNumber);
+                String rowId = reader.get(0).trim();
                 if (rowId.isEmpty())
                     throw new IOException("Blank row identifier at line " + lineNumber + " in " + path);
 
                 double[] values = new double[columnOrder.length];
                 for (int i = 0; i < columnOrder.length; i++) {
-                    String value = tokens[columnOrder[i] + 1].trim();
+                    String value = reader.get(columnOrder[i] + 1).trim();
                     if (isMissingToken(value)) {
                         values[i] = QDataUtils.kUndefinedValue;
                     } else {
@@ -139,6 +147,7 @@ public final class QDelimitedMatrixSource implements QMatrixRowSource {
     private QMatrixRowSource.Metadata scanMetadata() throws IOException {
         Set<String> rowIds = new HashSet<>();
         long rowCount = 0;
+        boolean quotedRowIds = false;
         CsvReader reader = null;
         try {
             reader = createCsvReader();
@@ -151,21 +160,23 @@ public final class QDelimitedMatrixSource implements QMatrixRowSource {
             validateUniqueIdentifiers(sampleIds, "sample", path);
 
             while (reader.readRecord()) {
-                String[] tokens = reader.getValues();
+                int fieldCount = reader.getColumnCount();
                 long lineNumber = rowCount + 2;
-                if (tokens.length != header.length)
-                    throw new IOException("Expected " + header.length + " fields but found " + tokens.length
+                if (fieldCount != header.length)
+                    throw new IOException("Expected " + header.length + " fields but found " + fieldCount
                         + " at line " + lineNumber + " in " + path);
-                String rowId = tokens[0].trim();
+                String rowId = reader.get(0).trim();
                 if (rowId.isEmpty())
                     throw new IOException("Blank row identifier at line " + lineNumber + " in " + path);
                 if (!rowIds.add(rowId))
                     throw new IOException("Duplicate row identifier '" + rowId + "' in " + path);
+                quotedRowIds |= gov.nih.utils.QStringUtils.needsCsvQuoting(rowId);
                 rowCount++;
             }
             if (rowCount == 0)
                 throw new IOException("Matrix contains no data rows: " + path);
-            return new QMatrixRowSource.Metadata(path, rowCount, sampleIds.length, sampleIds, null);
+            return new QMatrixRowSource.Metadata(path, rowCount, sampleIds.length, sampleIds,
+                quotedRowIds ? "csv-quoted-result-ids-v1" : null);
         } finally {
             if (reader != null)
                 reader.close();
@@ -183,10 +194,10 @@ public final class QDelimitedMatrixSource implements QMatrixRowSource {
         return reader;
     }
 
-    private void validateFieldCount(String[] tokens, long lineNumber) throws IOException {
+    private void validateFieldCount(int fieldCount, long lineNumber) throws IOException {
         int expected = metadata.columnCount() + 1;
-        if (tokens.length != expected)
-            throw new IOException("Expected " + expected + " fields but found " + tokens.length
+        if (fieldCount != expected)
+            throw new IOException("Expected " + expected + " fields but found " + fieldCount
                 + " at line " + lineNumber + " in " + path);
     }
 

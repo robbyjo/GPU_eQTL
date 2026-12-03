@@ -13,9 +13,50 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CpuBackendTest {
+	@Test
+	void javaMatrixPanelsPreserveScalarOrderStridesAndInactiveRows() {
+		int rows = 7, columns = 73, shared = 69, leftStride = 71, rightStride = 77;
+		double[] left = new double[rows * leftStride], right = new double[shared * rightStride];
+		float[] left32 = new float[left.length], right32 = new float[right.length];
+		for (int i = 0; i < left.length; i++) {
+			left[i] = (i % 97 - 47) / 67.0;
+			left32[i] = (float) left[i];
+		}
+		for (int i = 0; i < right.length; i++) {
+			right[i] = (i % 41 - 19) / 31.0;
+			right32[i] = (float) right[i];
+		}
+		JavaMatrixEngine engine = new JavaMatrixEngine();
+		for (int stride : new int[] { columns, columns + 3 }) {
+			double[] expected = new double[(rows + 1) * stride];
+			float[] expected32 = new float[expected.length];
+			java.util.Arrays.fill(expected, -5);
+			java.util.Arrays.fill(expected32, -5);
+			double[] actual = expected.clone();
+			float[] actual32 = expected32.clone();
+			for (int row = 0; row < rows; row++) {
+				for (int col = 0; col < columns; col++) {
+					double sum = 0;
+					float sum32 = 0;
+					for (int k = 0; k < shared; k++) {
+						sum += (0.7 * left[row * leftStride + k]) * right[k * rightStride + col];
+						sum32 += (0.7f * left32[row * leftStride + k]) * right32[k * rightStride + col];
+					}
+					expected[row * stride + col] = sum;
+					expected32[row * stride + col] = sum32;
+				}
+			}
+			engine.multiplyDouble(left, right, actual, rows, columns, shared, leftStride, rightStride, stride, 0.7, 0);
+			engine.multiplyFloat(left32, right32, actual32, rows, columns, shared, leftStride, rightStride, stride, 0.7f, 0);
+			assertArrayEquals(expected, actual);
+			assertArrayEquals(expected32, actual32);
+		}
+	}
+
 	@Test
 	void bundledOneMklLoadsWhenProfileIsEnabled() {
 		Assumptions.assumeTrue(Boolean.getBoolean("eqtl.test.mkl"),

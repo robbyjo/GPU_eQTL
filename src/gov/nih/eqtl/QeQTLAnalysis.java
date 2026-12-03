@@ -101,7 +101,6 @@ import static gov.nih.utils.QStringUtils.sLn;
  */
 public class QeQTLAnalysis implements IJobOwner
 {
-	static ExecutorService threadPool;
 	static boolean DEBUG = false;
 	static boolean simplifyResult = false, rsqOnly = false;
 	static final double
@@ -300,80 +299,54 @@ public class QeQTLAnalysis implements IJobOwner
 		int globalBlockSize = config.getBlockSize();
 		int numThreads = min(config.getNumThreads(), Runtime.getRuntime().availableProcessors() + 1);
 		System.out.println("Num threads = " + numThreads);
-		threadPool = Executors.newFixedThreadPool(numThreads);
-
-		//time1 = System.currentTimeMillis();
-		int
-			numETraitsPerBlock = globalBlockSize,
-			numESNPsPerBlock = globalBlockSize / colPereQTL,
-			nrow = roundUpNearestMultiple(numInds, localBlockSize);
-		//int[] snpCounts = new int[numSNPs];
-		//int[][] eTraitIndices = new int[numSNPs][numStoredETraitsPerESNP];
-		//double[][][] snpResults = new double[numSNPs][numStoredETraitsPerESNP][];
-		//QeQTLSNPAnalysisResults results = new QeQTLSNPAnalysisResults(snpCounts, eTraitIndices, snpResults);
-
-		//time2 = System.currentTimeMillis();
-		//System.out.println("Setup time = " + (time2 - time1));
-
-		Writer fw = null;
-		try {
-			fw = new PrintWriter(new FileOutputStream(config.getOutputFilename()), true);
-			if (rsqOnly) {
-				fw.write("Rs_ID,ProbesetID,RSq,Dir");
-			} else {
-				fw.write("Rs_ID,ProbesetID,RSq,Fx,T,log10P");
-			}
-			fw.write(sLn);
-		} catch (Exception e) {
-			threadPool.shutdownNow();
-			gpuContextsPool.close();
-			throw new RuntimeException("Cannot open the analysis output file", e);
-		}
-
-		try {
-			int numIters = (int) ceil(numSNPs * 1.0 / numESNPsPerBlock);
-			QSynchronizedCounter counter = new QSynchronizedCounter(0, numIters);
-			QAnalysisProgress progress = new QAnalysisProgress("Association",
-				(long) numSNPs * numETraits, 0);
+		Path output = Path.of(config.getOutputFilename()).toAbsolutePath().normalize();
+		int genotypeCapacity = globalBlockSize / colPereQTL;
+		int blocks = Math.toIntExact((numSNPs + (long) genotypeCapacity - 1) / genotypeCapacity);
+		QSynchronizedCounter counter = new QSynchronizedCounter(0, blocks);
+		try (gpuContextsPool) {
+			Path temporary = Files.createTempFile(output.getParent(), ".eqtl-", ".partial");
 			try {
-			List<Future<?>> jobs = new ArrayList<Future<?>>(numThreads);
-			if (isCategoricalSNP) {
-				//for (int i = 0; i < numThreads; i++)
-				//jobs.add(threadPool.submit(new QeQTLSNPJobCat(popn, expData, covarQ, gpuContextsPool, results,
-				//	numETraitsPerBlock, numESNPsPerBlock, localBlockSize, rsq0, isAdditive, counter)));
-			} else {
-				for (int i = 0; i < numThreads; i++)
-					jobs.add(threadPool.submit(new QeQTLSNPJobReal(popn, expDataTbl, expDataSD, snpDataSD, gpuContextsPool,
-						numETraitsPerBlock, numESNPsPerBlock, localBlockSize, dfo, dfe, rsq0,
-						isAdditive, gpuPrecision, fw, counter, progress)));
-			}
-			threadPool.shutdown();
-			for (Future<?> job : jobs) {
-				job.get();
-			}
-			if (!threadPool.awaitTermination(Integer.MAX_VALUE, TimeUnit.DAYS)) {
-				throw new RuntimeException("Timed out while waiting for eQTL workers");
-			}
-			progress.complete();
-			fw.flush();
+				try (Writer writer = Files.newBufferedWriter(temporary, java.nio.charset.Charset.defaultCharset());
+					QAnalysisProgress progress = new QAnalysisProgress("Association", (long) numSNPs * numETraits, 0)) {
+					writer.write(rsqOnly ? "Rs_ID,ProbesetID,RSq,Dir" : "Rs_ID,ProbesetID,RSq,Fx,T,log10P");
+					writer.write(sLn);
+					ExecutorService workers = Executors.newFixedThreadPool(numThreads);
+					try {
+						List<Future<?>> jobs = new ArrayList<>();
+						for (int i = 0; i < Math.min(numThreads, blocks); i++)
+							jobs.add(workers.submit(new QeQTLSNPJobReal(popn, expDataTbl, expDataSD, snpDataSD,
+								gpuContextsPool, globalBlockSize, genotypeCapacity, localBlockSize, dfo, dfe,
+								rsq0, isAdditive, gpuPrecision, writer, counter, progress)));
+						for (Future<?> job : jobs) job.get();
+						progress.complete();
+					} finally {
+						stopWorkers(workers);
+					}
+				}
+				QAnalysisCheckpoint.moveAtomically(temporary, output);
 			} finally {
-				progress.close();
+				Files.deleteIfExists(temporary);
 			}
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			threadPool.shutdownNow();
 			throw new RuntimeException("Interrupted while waiting for eQTL workers", e);
 		} catch (Exception e) {
-			threadPool.shutdownNow();
-			throw new RuntimeException("eQTL worker failed", e);
-		} finally {
-			gpuContextsPool.close();
-			if (fw != null)
-				try {
-					fw.close();
-				} catch (IOException e) {
-				}
+			throw new RuntimeException("Cannot complete eQTL analysis", e);
 		}
+	}
+
+	/** Native submissions may finish after an interrupt. Keep their contexts and inputs alive until then. */
+	private static void stopWorkers(ExecutorService workers) {
+		workers.shutdownNow();
+		boolean interrupted = false;
+		while (!workers.isTerminated()) {
+			try {
+				workers.awaitTermination(1, TimeUnit.DAYS);
+			} catch (InterruptedException e) {
+				interrupted = true;
+			}
+		}
+		if (interrupted) Thread.currentThread().interrupt();
 	}
 
 	public void eSNPAnalysisStreamed(QBinaryMatrixCache genotypeCache,
@@ -439,6 +412,7 @@ public class QeQTLAnalysis implements IJobOwner
 				throw new RuntimeException("Cannot assemble completed checkpoint", e);
 			} finally {
 				progress.close();
+				if (closeGpuContexts) new GpuContextPool(mContexts).close();
 			}
 		}
 
@@ -465,7 +439,7 @@ public class QeQTLAnalysis implements IJobOwner
 		int maxThreads = Runtime.getRuntime().availableProcessors() + 1;
 		int numThreads = min(requestedThreads, maxThreads);
 		System.out.println("Num threads = " + numThreads);
-		threadPool = Executors.newFixedThreadPool(numThreads);
+		ExecutorService threadPool = Executors.newFixedThreadPool(numThreads);
 		try {
 			Deque<Future<?>> pending = new ArrayDeque<Future<?>>();
 			for (int blockNumber = 0; blockNumber < totalBlocks; blockNumber++) {
@@ -494,12 +468,11 @@ public class QeQTLAnalysis implements IJobOwner
 			profiler.record(QeQTLProfiler.Phase.OUTPUT_ASSEMBLY, assemblyStarted, totalBlocks, 0);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			threadPool.shutdownNow();
 			throw new RuntimeException("Interrupted while waiting for streamed eQTL workers", e);
 		} catch (Exception e) {
-			threadPool.shutdownNow();
 			throw new RuntimeException("Streamed eQTL worker failed", e);
 		} finally {
+			stopWorkers(threadPool);
 			contextPool.close();
 			progress.close();
 		}
@@ -823,9 +796,6 @@ public class QeQTLAnalysis implements IJobOwner
 				? Path.of(config.getOutputFilename() == null
 					? genotypeFilename + ".variants.tsv" : config.getOutputFilename() + ".variants.tsv")
 				: Path.of(config.getVariantQcOutputFilename());
-			if (config.getOutputFilename() != null && qcOutput.toAbsolutePath().normalize().equals(
-				Path.of(config.getOutputFilename()).toAbsolutePath().normalize()))
-				throw new IllegalArgumentException("Variant QC output must differ from association output");
 			QVariantMatrixSource.Options variantOptions = new QVariantMatrixSource.Options(
 				QVariantMatrixSource.Format.parse(genotypeFormat, Path.of(genotypeFilename)),
 				QVariantMatrixSource.GenotypeField.parse(config.getGenotypeField()),
@@ -852,6 +822,9 @@ public class QeQTLAnalysis implements IJobOwner
 				Path.of(genotypeFilename), variantOptions);
 			genotypeSource = variantSource;
 		}
+		Path missingnessOutput = missingnessOutput(genotypeFilename);
+		QAnalysisPaths.validate(config, genotypeFilename, expressionFilename, covariateFilename,
+			variantSource == null ? null : variantSource.variantIndex(), variantQcOutput, missingnessOutput, cohortDefinitions);
 		QMatrixRowSource expressionSource = new QDelimitedMatrixSource(
 			Path.of(expressionFilename), cCommonDelimiter, "#");
 		String[] sourceGenotypeSampleIds = genotypeSource.metadata().sampleIds();
@@ -952,18 +925,20 @@ public class QeQTLAnalysis implements IJobOwner
 		int[] predictorColumnOrder = alignment.genotypeColumnOrder();
 		QRawMatrixCache preprocessedPredictors = null;
 		if (variantSource != null) {
-			Path cacheRoot = matrixCacheDirectory(genotypeFilename);
+			Path rawDirectory = matrixCacheDirectory(genotypeFilename).resolve("aligned-raw");
 			String rawSignature = QRawMatrixCache.signature(variantSource,
 				alignment.genotypeColumnOrder());
-			if (preprocessOnly) {
+			boolean rebuildExisting = config.getRebuildCache() && Files.isRegularFile(
+				QRawMatrixCache.cachePath(rawDirectory, rawSignature, variantSource));
+			if (preprocessOnly || rebuildExisting) {
 				int rowsPerBlock = config.getGenotypeBlockRows() > 0
 					? config.getGenotypeBlockRows() : 2048;
 				preprocessedPredictors = QRawMatrixCache.openOrBuild(
-					cacheRoot.resolve("aligned-raw"), rawSignature, variantSource,
+					rawDirectory, rawSignature, variantSource,
 					alignment.genotypeColumnOrder(), rowsPerBlock, config.getRebuildCache());
 			} else {
 				preprocessedPredictors = QRawMatrixCache.openIfPresent(
-					cacheRoot.resolve("aligned-raw"), rawSignature, variantSource);
+					rawDirectory, rawSignature, variantSource);
 			}
 			if (preprocessedPredictors != null) {
 				genotypeSource = preprocessedPredictors;
@@ -990,10 +965,6 @@ public class QeQTLAnalysis implements IJobOwner
 			predictorColumnOrder, missingnessCacheDirectory, config.getRebuildCache());
 		QMissingnessScan traitScan = QMissingnessScan.scanOrLoad("trait", expressionSource,
 			alignment.expressionColumnOrder(), missingnessCacheDirectory, config.getRebuildCache());
-		Path missingnessOutput = missingnessOutput(genotypeFilename);
-		if (config.getOutputFilename() != null && missingnessOutput.equals(
-			Path.of(config.getOutputFilename()).toAbsolutePath().normalize()))
-			throw new IllegalArgumentException("Missingness QC output must differ from association output");
 		QMissingnessReport.write(missingnessOutput, predictorScan, predictorType, predictorMissing,
 			traitScan, traitType, traitMissing, covariateMissingness, covariateMissing,
 			canonicalSampleIds, fullAlignment);
@@ -1061,12 +1032,21 @@ public class QeQTLAnalysis implements IJobOwner
 			covariateQ = decomposition.getQ().getArray();
 			covariateModel = modelValues;
 		}
+		QeQTLAnalysisConfig mixedRunConfig = config;
+		String dosageSuffix = variantSource == null ? "" : variantSource.alignedDosageSignatureSuffix();
+		if (!config.getMixedModel().equals("none") && variantSource != null
+			&& variantSource.regions() != null && config.getVariantIndexFilename() == null) {
+			// Pin the actual query index for both full-content signatures and mid-run change checks.
+			mixedRunConfig = new QeQTLAnalysisConfig(config.asMap());
+			mixedRunConfig.set("variant_index", variantSource.variantIndex().toString());
+		}
 		if (!config.getMixedModel().equals("none") && !preprocessOnly && !config.getAnalysisMethod().isSetTest()) {
 			if(config.getMixedNullFitter().equals("pedigree-block")) {
 				QPooledPedigreeModel pooled=QPooledPedigreeModel.create(config,covariateModel,covariates,retainedCovariateRows,canonicalSampleIds);
-				if(config.getValidateOnly()){QPooledScoreRunner.validate(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder());return;}
-				if(config.isConditionalSelection())QPooledConditionalRunner.run(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts);
-				else QPooledScoreRunner.run(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts);
+				if(config.getValidateOnly()){QPooledScoreRunner.validate(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),dosageSuffix);return;}
+				var inputIdentity = QPooledResultCheckpoint.InputIdentity.of(variantSource,alignment,predictorColumnOrder);
+				if(config.isConditionalSelection())QPooledConditionalRunner.run(mixedRunConfig,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts,inputIdentity);
+				else QPooledScoreRunner.run(mixedRunConfig,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts,inputIdentity);
 				return;
 			}
 			if (dynamicTraitPatterns)
@@ -1077,12 +1057,14 @@ public class QeQTLAnalysis implements IJobOwner
 				System.out.println("Mixed-model alignment, pedigree, design rank and DF validated; no REML fit or association was run.");
 				return;
 			}
-			QMixedModelRunner.run(config, mixed, genotypeSource, alignment.genotypeColumnOrder(),
-				expressionSource, alignment.expressionColumnOrder(), mContexts);
+			int[] reorderedVariantColumns = variantSource != null && alignment.genotypeReorderedCount() > 0
+				? alignment.genotypeColumnOrder() : null;
+			QMixedModelRunner.run(mixedRunConfig, mixed, genotypeSource, predictorColumnOrder,
+				expressionSource, alignment.expressionColumnOrder(), mContexts, reorderedVariantColumns, dosageSuffix);
 			return;
 		}
 		QSetTestMethod setTestMethod = config.getAnalysisMethod();
-		if (setTestMethod.isSetTest()) {
+		if (setTestMethod.isSetTest() && !preprocessOnly) {
 			QVariantSetTable setDefinitions;
 			Path explicitSetPath = config.getVariantSetsFilename() == null
 				? null : Path.of(config.getVariantSetsFilename());
@@ -1115,10 +1097,11 @@ public class QeQTLAnalysis implements IJobOwner
 				var pooled = QPooledPedigreeModel.create(config, setDesign, covariates, retainedCovariateRows, canonicalSampleIds);
 				if (config.getValidateOnly()) {
 					QPooledScoreRunner.validate(config, pooled, unfilledPredictorSource, predictorColumnOrder,
-						expressionSource, alignment.expressionColumnOrder());
+						expressionSource, alignment.expressionColumnOrder(), dosageSuffix);
 				} else {
-					QPooledSkatRunner.run(config, pooled, setDefinitions, unfilledPredictorSource, predictorColumnOrder,
-						expressionSource, alignment.expressionColumnOrder(), mContexts);
+					QPooledSkatRunner.run(mixedRunConfig, pooled, setDefinitions, unfilledPredictorSource, predictorColumnOrder,
+						expressionSource, alignment.expressionColumnOrder(), mContexts,
+						QPooledResultCheckpoint.InputIdentity.of(variantSource,alignment,predictorColumnOrder));
 				}
 				return;
 			}
@@ -1513,6 +1496,7 @@ public class QeQTLAnalysis implements IJobOwner
 			Math.multiplyExact(predictorSource.metadata().rowCount(),
 				Math.addExact(models.estimableTraitRows(), models.excludedTraitRows())));
 		GpuContextPool contextPool = new GpuContextPool(mContexts);
+		ExecutorService threadPool = null;
 		try {
 			String header = kernelHeader(16, GpuPrecision.FP64) + "#define N_MIN_1 1" + sLn;
 			long compileStarted = profiler.start();
@@ -1560,20 +1544,11 @@ public class QeQTLAnalysis implements IJobOwner
 				frequencyScope == QVariantMatrixSource.FrequencyScope.PATTERN);
 			checkpoint.assemble(output, outputHeader);
 			patternQc.finishSuccess();
-		} catch (Exception e) {
-			if (threadPool != null) {
-				threadPool.shutdownNow();
-				try {
-					if (!threadPool.awaitTermination(1, TimeUnit.MINUTES))
-						e.addSuppressed(new IOException(
-							"Genotype-outer workers did not stop within one minute"));
-				} catch (InterruptedException interrupted) {
-					Thread.currentThread().interrupt();
-					e.addSuppressed(interrupted);
-				}
-			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 			throw e;
 		} finally {
+			if (threadPool != null) stopWorkers(threadPool);
 			progress.close();
 			contextPool.close();
 		}
@@ -1606,7 +1581,7 @@ public class QeQTLAnalysis implements IJobOwner
 		patternSignatureUpdate(digest, frequencyScope.name());
 		patternSignatureUpdate(digest, Double.doubleToLongBits(minimumMaf));
 		patternSignatureUpdate(digest, Double.doubleToLongBits(minimumMac));
-		patternSignatureUpdate(digest, simplifyResult ? 1 : 0);
+		patternSignatureUpdate(digest, QeQTLStatistics.outputFormatVersion(simplifyResult, rsqOnly));
 		patternSignatureUpdate(digest, rsqOnly ? 1 : 0);
 		patternSignatureUpdate(digest, GpuPrecision.FP64.optionName());
 		return HexFormat.of().formatHex(digest.digest());
@@ -1904,7 +1879,7 @@ public class QeQTLAnalysis implements IJobOwner
 		patternSignatureUpdate(digest, frequencyScope.name());
 		patternSignatureUpdate(digest, Double.doubleToLongBits(minimumMaf));
 		patternSignatureUpdate(digest, Double.doubleToLongBits(minimumMac));
-		patternSignatureUpdate(digest, simplifyResult ? 1 : 0);
+		patternSignatureUpdate(digest, QeQTLStatistics.outputFormatVersion(simplifyResult, rsqOnly));
 		patternSignatureUpdate(digest, rsqOnly ? 1 : 0);
 		patternSignatureUpdate(digest, gpuPrecision.optionName());
 		patternSignatureUpdate(digest, residualizationMode.name());

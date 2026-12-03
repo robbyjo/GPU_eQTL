@@ -14,7 +14,7 @@ package gov.nih.gpu;
  * A CUDA, HIP, Vulkan, or Level Zero backend can implement the same contract
  * without changing the eQTL scheduling and result code.</p>
  */
-public interface GpuContext extends AutoCloseable {
+public interface GpuContext extends GpuResource {
 	GpuDevice getDevice();
 
 	/** Enable synchronization and phase timing for subsequent calls. */

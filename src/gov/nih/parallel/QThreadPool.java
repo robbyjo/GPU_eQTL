@@ -126,9 +126,10 @@ public class QThreadPool
 	public static QThreadPool mDefaultThreadPool = new QThreadPool();
 
 	protected LinkedList<IGenericParallelJob> mJobQueue = new LinkedList<IGenericParallelJob>();
-	protected Object mObjectLock = new Object();
+	protected Object mObjectLock = this;
 	protected boolean mAllowDuplicateJob = false;
 	protected QPoolThread[] mThreads;
+	private boolean workersStarted;
 
 	/**
 	 * Create a thread pool with the default number of threads (i.e. 8).
@@ -142,66 +143,58 @@ public class QThreadPool
 	 */
 	public QThreadPool(int numThreads)
 	{
+		if (numThreads <= 0) throw new IllegalArgumentException("A thread pool needs at least one worker");
 		QPoolThread[] threads = mThreads = new QPoolThread[numThreads];
+		// Start workers on the first submission, including the process-wide default pool.
 		for (int i = 0; i < numThreads; i++)
-		{
 			threads[i] = new QPoolThread();
-			threads[i].start();
-		}
 	}
 
     public synchronized void setAllowDuplicateJob(boolean b)
     {   mAllowDuplicateJob = b; }
 
-    public boolean getAllowDuplicateJob()
+    public synchronized boolean getAllowDuplicateJob()
     {   return mAllowDuplicateJob; }
 
     /**
      * Add a single job
      * @param job
      */
-	public void addJob(IGenericParallelJob job)
+	public synchronized void addJob(IGenericParallelJob job)
 	{
-		if (mThreads == null)
-			throw new RuntimeException(); // This thread pool is already terminated!
-		synchronized(this)
-		{
-            if (mAllowDuplicateJob || !mJobQueue.contains(job))
-                mJobQueue.add(job);
+		if (mThreads == null) throw new IllegalStateException("This thread pool has terminated");
+		if (job == null) throw new IllegalArgumentException("Job must not be null");
+		if (!mAllowDuplicateJob && mJobQueue.contains(job)) return;
+		mJobQueue.add(job);
+		if (!workersStarted) {
+			workersStarted = true;
+			for (QPoolThread worker : mThreads) worker.start();
 		}
-		synchronized(mObjectLock)
-		{
-			mObjectLock.notify();
-		}
-   }
+		notify();
+	}
 
     /**
      * Add a list of jobs at once
      * @param jobs
      */
-	public void addAllJobs(Collection<? extends IGenericParallelJob> jobs)
+	public synchronized void addAllJobs(Collection<? extends IGenericParallelJob> jobs)
 	{
 		for (IGenericParallelJob job: jobs)
 			addJob(job);
    }
 
-	protected IGenericParallelJob getJob()
+	protected synchronized IGenericParallelJob getJob()
 	{
-		IGenericParallelJob job;
-		synchronized(mObjectLock)
-		{
-			while ((job = obtainNextJob()) == null)
-			{
-				try
-				{
-					mObjectLock.wait();
-				}
-				catch (InterruptedException e)
-				{
-					// Ignore the interruption exception -- the thread has woken up
-				}
+		Thread caller = Thread.currentThread();
+		while (true) {
+			if (caller instanceof QPoolThread worker && !worker.mIsRunning) return null;
+			IGenericParallelJob job = obtainNextJob();
+			if (job != null || mThreads == null) return job;
+			try {
+				wait();
+			} catch (InterruptedException ignored) {
+				// Recheck shutdown state under the same monitor as submissions.
 			}
-			return job;
 		}
 	}
 
@@ -212,21 +205,16 @@ public class QThreadPool
 		return null;
 	}
 
-	public int getNumThreads()
+	public synchronized int getNumThreads()
 	{	return mThreads == null? 0 : mThreads.length; }
 
 	/**
-	 * Terminate the thread pool
+	 * Reject new work. Workers finish jobs already accepted and then exit.
 	 */
-	public void terminate()
+	public synchronized void terminate()
 	{
-		int numThreads = mThreads.length;
-		for (int i = 0; i < numThreads; i++)
-		{
-			mThreads[i].terminate();
-			mThreads[i] = null;
-		}
 		mThreads = null;
+		notifyAll();
 	}
 
 	/**
@@ -235,7 +223,7 @@ public class QThreadPool
 	 * @param numJobs
 	 * @return
 	 */
-	public QBarrier createBarrier(int numJobs)
+	public synchronized QBarrier createBarrier(int numJobs)
 	{	return mThreads == null ? null : new QBarrier(this, numJobs); }
 
 	/**
@@ -244,18 +232,29 @@ public class QThreadPool
 	 */
 	protected class QPoolThread extends Thread
 	{
-		protected boolean mIsRunning = true;
+		protected volatile boolean mIsRunning = true;
 
 		@Override
 		public void run()
 		{
 			while (mIsRunning)
 			{
-				getJob().execute();
+				IGenericParallelJob job = getJob();
+				if (job == null) return;
+				try {
+					job.execute();
+				} catch (RuntimeException failure) {
+					getUncaughtExceptionHandler().uncaughtException(this, failure);
+				}
 			}
 		}
 
 		public void terminate()
-		{	mIsRunning = false; }
+		{
+			synchronized (QThreadPool.this) {
+				mIsRunning = false;
+				QThreadPool.this.notifyAll();
+			}
+		}
 	}
 }

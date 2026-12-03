@@ -18,6 +18,55 @@ import org.junit.jupiter.api.io.TempDir;
 
 class QCacheManagerTest {
     @Test
+    void respectsRotationBuilderKeyLockForRawIndexAndTemporaryFiles(@TempDir Path root) throws Exception {
+        String key = "a".repeat(64);
+        String raw = "dataset.vcf-" + key + ".qraw";
+        var artifacts = java.util.List.of(raw, raw + ".idx", raw + "123.partial", raw + ".idx456.partial");
+        for (String name : artifacts) {
+            Path file = Files.writeString(root.resolve(name), name);
+            Files.setLastModifiedTime(file, FileTime.from(Instant.EPOCH));
+        }
+        try (FileChannel channel = FileChannel.open(root.resolve(key + ".lock"),
+                 StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+             FileLock lock = channel.lock()) {
+            var result = QCacheManager.run(new QCacheManager.Options(root, null, true, true, 1));
+            assertEquals(4, result.locked());
+            assertEquals(0, result.moved());
+            for (String name : artifacts) assertEquals(name, Files.readString(root.resolve(name)));
+        }
+        assertEquals(4, QCacheManager.run(new QCacheManager.Options(root, null, true, true, 1)).moved());
+    }
+
+    @Test
+    void rejectsReportCollisionBeforeMovingAnyCache(@TempDir Path root) throws Exception {
+        Path manifest = root.resolve("manifest.properties");
+        Files.writeString(manifest, "signature=analysis");
+        Path stale = Files.writeString(root.resolve("input.qcache"), "cache");
+        Files.setLastModifiedTime(stale, FileTime.from(Instant.EPOCH));
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+            () -> QCacheManager.run(new QCacheManager.Options(root, manifest, true, true, 1)));
+        assertEquals("signature=analysis", Files.readString(manifest));
+        assertTrue(Files.exists(stale));
+    }
+
+    @Test
+    void preservesCompletedAndInterruptedPartsInsideCacheRoot(@TempDir Path root) throws Exception {
+        Path checkpoint = Files.createDirectory(root.resolve("checkpoint"));
+        Path committed = checkpoint.resolve("block-00000000.part");
+        Path interrupted = checkpoint.resolve("block-00000001.partial");
+        Path scratch = root.resolve("matrix.qcache123456789.partial");
+        for (Path path : java.util.List.of(committed, interrupted, scratch)) {
+            Files.writeString(path, "preserved bytes");
+            Files.setLastModifiedTime(path, FileTime.from(Instant.EPOCH));
+        }
+        var result = QCacheManager.run(new QCacheManager.Options(root, null, true, true, 1));
+        assertEquals(1, result.moved());
+        assertTrue(Files.exists(committed));
+        assertTrue(Files.exists(interrupted));
+        assertFalse(Files.exists(scratch));
+    }
+
+    @Test
     void inventoriesAndRecoverablyPrunesOnlyUnlockedKnownArtifacts(@TempDir Path root)
         throws Exception {
         Path stale = root.resolve("matrix.qcache");

@@ -9,8 +9,6 @@ package gov.nih.eqtl;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -113,25 +111,21 @@ final class QTraitPatternCheckpoint {
             throw new IOException("Completed trait-pattern group output is missing: " + source);
         Path partial = resultPartial(patternIndex);
         Files.deleteIfExists(partial);
-        boolean complete = false;
-        try (BufferedReader reader = Files.newBufferedReader(source, StandardCharsets.UTF_8);
-             BufferedWriter writer = new BufferedWriter(Files.newBufferedWriter(partial,
-                 StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
-                 1024 * 1024)) {
-            if (reader.readLine() == null)
-                throw new IOException("Trait-pattern group output has no header: " + source);
-            String line;
-            while ((line = reader.readLine()) != null) {
-                writer.write(line);
-                writer.newLine();
+        try {
+            try (BufferedInputStream reader = new BufferedInputStream(Files.newInputStream(source));
+                 OutputStream writer = Files.newOutputStream(partial, StandardOpenOption.CREATE_NEW)) {
+                // Skip the generated header only. Quoted identifiers may contain line breaks.
+                int value;
+                do {
+                    value = reader.read();
+                    if (value == -1)
+                        throw new IOException("Trait-pattern group output has no header line: " + source);
+                } while (value != '\n');
+                reader.transferTo(writer);
             }
-            writer.flush();
-            complete = true;
+            moveAtomically(partial, resultPart(patternIndex));
         } finally {
-            if (complete)
-                moveAtomically(partial, resultPart(patternIndex));
-            else
-                Files.deleteIfExists(partial);
+            Files.deleteIfExists(partial);
         }
         Files.deleteIfExists(source);
     }
@@ -189,24 +183,19 @@ final class QTraitPatternCheckpoint {
         if (parent != null)
             Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, output.getFileName().toString(), ".partial");
-        boolean complete = false;
-        try (OutputStream destination = new BufferedOutputStream(
-            Files.newOutputStream(temporary), BUFFER_BYTES)) {
-            destination.write(header.getBytes(StandardCharsets.UTF_8));
-            destination.write(System.lineSeparator().getBytes(StandardCharsets.UTF_8));
-            for (int pattern = 0; pattern < totalPatterns; pattern++) {
-                Path part = qc ? qcPart(pattern) : resultPart(pattern);
-                try (BufferedInputStream source = new BufferedInputStream(
-                    Files.newInputStream(part), BUFFER_BYTES)) {
-                    source.transferTo(destination);
+        try {
+            try (OutputStream destination = new BufferedOutputStream(
+                Files.newOutputStream(temporary), BUFFER_BYTES)) {
+                destination.write(header.getBytes(StandardCharsets.UTF_8));
+                destination.write(System.lineSeparator().getBytes(StandardCharsets.UTF_8));
+                for (int pattern = 0; pattern < totalPatterns; pattern++) {
+                    Path part = qc ? qcPart(pattern) : resultPart(pattern);
+                    Files.copy(part, destination);
                 }
             }
-            complete = true;
+            moveAtomically(temporary, output);
         } finally {
-            if (complete)
-                moveAtomically(temporary, output);
-            else
-                Files.deleteIfExists(temporary);
+            Files.deleteIfExists(temporary);
         }
     }
 

@@ -67,6 +67,8 @@ import htsjdk.variant.vcf.VCFCodec;
 public final class QVariantMatrixSource implements QMatrixRowSource {
     /** Prevent reuse of BCF-derived state decoded with implicit header-order indices. */
     public static final String BCF_READER_SIGNATURE = "bcf-reader-explicit-idx-v1";
+    public static final String ALIGNED_DS_QC_SIGNATURE = "vcf-ds-aligned-sum-v1";
+    public static final String PARTIAL_GT_QC_SIGNATURE = "vcf-bcf-partial-gt-missing-v1";
     private static final int BUFFER_SIZE = 16 * 1024 * 1024;
     private static final double INTEGER_TOLERANCE = 1e-8;
     private static final long PROGRESS_CHECK_RECORDS = 1_000;
@@ -82,7 +84,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         + "\tgenotype_field\tcalled_samples\tmissing_samples\teffect_allele_count\tallele_number"
         + "\tdosage_sum_squares\teaf\tmaf\tmac\thwe_p\thwe_samples\thom_ref\theterozygous\thom_alt"
         + "\tclassification\tincluded\texclusion_reason"
-        + "\tregion_sets\tfrequency_scope\taligned_frequency_reason\n";
+        + "\tregion_sets\tfrequency_scope\taligned_frequency_reason\tpartial_gt_samples\n";
 
     public enum Format {
         VCF, BCF;
@@ -419,7 +421,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         double eaf, double maf, double mac, double hweP, int hweSamples,
         int homRef, int heterozygous, int homAlt,
         String classification, boolean included, String exclusionReason,
-        String regionSets, String alignedFrequencyReason) { }
+        String regionSets, String alignedFrequencyReason, int partialGtSamples) { }
 
     private record EvaluatedVariant(VariantContext variant, Evaluation evaluation) { }
 
@@ -457,6 +459,8 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
     private static final class ScanState {
         long inputRecords;
         long included;
+        boolean hasQuotedResultIds;
+        boolean hasPartialGt;
         long monomorphic;
         long singletons;
         long doubletons;
@@ -464,7 +468,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         long excludedByMac;
         long excludedForMissingness;
         long multiallelic;
-        String lastRowId;
+        String lastCheckpointLine;
         final Set<String> rowIds = new HashSet<>();
         final Set<String> observedRegionSets = new LinkedHashSet<>();
         final VariantDecisions decisions = new VariantDecisions();
@@ -541,8 +545,8 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         private boolean exhausted;
 
         Reader(int[] requestedColumnOrder) throws IOException {
-            cursor = openCursor();
             columnOrder = normalizeColumnOrder(requestedColumnOrder, metadata.columnCount());
+            cursor = openCursor();
             progress = new VariantProgress("Variant input pass (" + path.getFileName() + ")",
                 summary.inputRecords());
         }
@@ -572,6 +576,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
                 progress.update(inputRecords, nextRowOffset);
             }
             if (!cursor.hasNext()) {
+                validateSourceIdentity();
                 exhausted = true;
                 if (inputRecords != decisions.size())
                     throw new IOException("Variant source changed while it was being read: expected "
@@ -605,7 +610,6 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
     private final Path qcCheckpointRoot;
     private final Path variantIndex;
     private final QGenomicRegions regions;
-    private final List<QGenomicRegions.QueryInterval> wholeSourceIntervals;
     private final long sourceSize;
     private final long sourceModifiedMillis;
     private final long indexSize;
@@ -615,6 +619,8 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
     private VariantDecisions decisions;
     private int[] analysisSampleIndices;
     private boolean[] analysisSampleMask;
+    private ThreadLocal<double[]> reorderedDs;
+    private boolean partialGtDosage;
     private int analysisSampleCount;
     private boolean scanComplete;
     private Path activeQcCheckpointDirectory;
@@ -645,6 +651,15 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             sourceHeader = cursor.header();
         }
         Path resolvedIndex = resolveVariantIndex(this.path, options.variantIndex());
+        Path qcOutput = options.qcOutput();
+        if (qcOutput != null) {
+            for (Path input : new Path[]{this.path, resolvedIndex, options.regionsFile()}) {
+                if (input != null && (input.equals(qcOutput)
+                    || (Files.exists(qcOutput) && Files.exists(input) && Files.isSameFile(input, qcOutput))))
+                    throw new IOException("Variant QC output must differ from the variant, index, and region inputs: "
+                        + qcOutput);
+            }
+        }
         boolean standardCsi = resolvedIndex != null
             && resolvedIndex.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".csi");
         boolean regionRequested = options.regions() != null || options.regionsFile() != null;
@@ -661,13 +676,6 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             : Files.getLastModifiedTime(variantIndex).toMillis();
         List<String> availableContigs = sourceHeader.getContigLines().stream()
             .map(line -> line.getID()).toList();
-        List<QGenomicRegions.QueryInterval> wholeIntervals = new ArrayList<>();
-        sourceHeader.getContigLines().forEach(line -> {
-            int length = line.getSAMSequenceRecord().getSequenceLength();
-            wholeIntervals.add(new QGenomicRegions.QueryInterval(line.getID(), 1,
-                length > 0 ? length : Integer.MAX_VALUE));
-        });
-        wholeSourceIntervals = List.copyOf(wholeIntervals);
         regions = QGenomicRegions.load(options.regions(), options.regionsFile(),
             options.regionCoordinates(), availableContigs);
         if (regions != null && variantIndex == null)
@@ -699,6 +707,10 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
     }
     public GenotypeField selectedField() { return selectedField; }
     public int analysisSampleCount() { return analysisSampleCount; }
+    public String alignedDosageSignatureSuffix() {
+        if (partialGtDosage) return ";" + PARTIAL_GT_QC_SIGNATURE;
+        return reorderedDs == null ? "" : ";" + ALIGNED_DS_QC_SIGNATURE;
+    }
     public int qcThreadCount() { return qcThreadCount; }
     public Path qcCheckpointDirectory() { return activeQcCheckpointDirectory; }
     public long resumedQcRecords() { return resumedQcRecords; }
@@ -715,6 +727,16 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         analysisSampleIndices = selected;
         analysisSampleMask = selectedColumnMask(selected, sourceSampleIds.length);
         analysisSampleCount = selected.length;
+        reorderedDs = null;
+        if (options.format() == Format.VCF && selectedField == GenotypeField.DS) {
+            for (int i = 1; i < selected.length; i++) {
+                if (selected[i] < selected[i - 1]) {
+                    // Each worker reuses one row so direct QC can sum in the scalar oracle's order.
+                    reorderedDs = ThreadLocal.withInitial(() -> new double[sourceSampleIds.length]);
+                    break;
+                }
+            }
+        }
         completeScan();
     }
 
@@ -747,15 +769,20 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
 
     private ScanResult scanMetadata(QVariantQcCheckpoint checkpoint) throws IOException {
         validateSourceIdentity();
+        validateSourceIdentity();
         Path qcOutput = options.qcOutput();
         ScanState state = new ScanState();
         QVariantQcCheckpoint.Snapshot checkpointSnapshot = checkpoint == null
             ? new QVariantQcCheckpoint.Snapshot(0, false)
-            : checkpoint.load(line -> acceptEvaluation(parseQcEvaluation(line), state));
+            : checkpoint.load(line -> {
+                acceptEvaluation(parseQcEvaluation(line), state);
+                state.lastCheckpointLine = line;
+            });
         resumedQcRecords = checkpointSnapshot.records();
         if (checkpoint != null)
             activeQcCheckpointDirectory = checkpoint.directory();
         if (checkpointSnapshot.complete()) {
+            validateSourceIdentity();
             System.out.println("Reusing completed variant-QC checkpoint with "
                 + String.format(Locale.ROOT, "%,d", state.inputRecords) + " records: "
                 + checkpoint.directory());
@@ -771,7 +798,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
                 + " completed records from " + checkpoint.directory());
             if (preferSequentialVcfResume())
                 System.out.println("The VCF sample header is unsorted, so indexed resume would decode genotypes serially; the completed prefix will be validated without genotype expansion before parallel QC resumes.");
-            else if (variantIndex != null && (!wholeSourceIntervals.isEmpty() || regions != null))
+            else if (variantIndex != null)
                 System.out.println("A matching variant index is available; resume will seek to and verify the durable boundary.");
             else
                 System.out.println("Sequential VCF/BCF input must decode past completed records; their sample QC and HWE will not be recomputed.");
@@ -822,6 +849,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
                 System.out.flush();
             }
             progress.complete(state.inputRecords, state.included);
+            validateSourceIdentity();
             if (checkpoint != null) {
                 checkpoint.commit(checkpointBatch);
                 checkpointBatch.clear();
@@ -873,7 +901,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
 
     private void acceptEvaluation(Evaluation evaluation, ScanState state) throws IOException {
         state.inputRecords++;
-        state.lastRowId = evaluation.rowId();
+        state.hasPartialGt |= evaluation.partialGtSamples() > 0;
         if (evaluation.classification().equals("monomorphic")) state.monomorphic++;
         if (evaluation.classification().equals("singleton")) state.singletons++;
         if (evaluation.classification().equals("doubleton")) state.doubletons++;
@@ -886,8 +914,10 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         if (!state.rowIds.add(evaluation.rowId()))
             throw new IOException("Duplicate canonical variant identifier '"
                 + evaluation.rowId() + "' in " + path);
-        if (evaluation.included())
+        if (evaluation.included()) {
             state.included++;
+            state.hasQuotedResultIds |= gov.nih.utils.QStringUtils.needsCsvQuoting(evaluation.rowId());
+        }
         state.decisions.add(evaluation);
     }
 
@@ -905,8 +935,12 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             options.minimumMaf(), options.minimumMac(), options.frequencyScope(), analysisSampleCount,
             regions == null ? "all" : regions.signature(),
             variantIndex == null ? "none" : variantIndex, indexSize, indexModifiedMillis);
+        partialGtDosage = selectedField == GenotypeField.GT && state.hasPartialGt;
         if (options.format() == Format.BCF)
             signatureTag += ";" + BCF_READER_SIGNATURE;
+        signatureTag += alignedDosageSignatureSuffix();
+        if (state.hasQuotedResultIds)
+            signatureTag += ";csv-quoted-result-ids-v1";
         Metadata scanned = new Metadata(path, state.included, samples.length, samples, signatureTag);
         Summary counts = new Summary(state.inputRecords, state.included, state.monomorphic,
             state.singletons, state.doubletons, state.excludedByMaf, state.excludedByMac,
@@ -917,8 +951,6 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
     }
 
     private QVariantQcCheckpoint openQcCheckpoint() throws IOException {
-        if (options.qcOutput() != null && path.equals(options.qcOutput()))
-            throw new IOException("Variant QC output must differ from the genotype input: " + path);
         if (qcCheckpointRoot == null)
             return null;
         String signature = qcCheckpointSignature();
@@ -938,7 +970,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is unavailable", e);
         }
-        updateDigest(digest, "gpu-eqtl-variant-qc-checkpoint-v3");
+        updateDigest(digest, "gpu-eqtl-variant-qc-checkpoint-v5");
         if (options.format() == Format.BCF)
             updateDigest(digest, BCF_READER_SIGNATURE);
         updateDigest(digest, path.toString());
@@ -1005,15 +1037,20 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         ScanState state) throws IOException {
         if (checkpoint == null || state.inputRecords == 0)
             return openCursor();
-        List<QGenomicRegions.QueryInterval> intervals = regions == null
-            ? wholeSourceIntervals : regions.queryIntervals();
-        if (!preferSequentialVcfResume()
-            && variantIndex != null && !intervals.isEmpty() && state.lastRowId != null) {
+        if (!preferSequentialVcfResume() && variantIndex != null) {
             validateSourceIdentity();
-            VariantCursor indexed = indexedCursorAfter(state.lastRowId, intervals);
+            // A whole-file scan follows physical contig order, which can differ from header order.
+            // The serialized index dictionary preserves this order (TabixReader's name Set does not).
+            List<QGenomicRegions.QueryInterval> intervals = regions == null
+                ? htsjdk.tribble.index.IndexFactory.loadIndex(variantIndex.toUri().toString())
+                    .getSequenceNames().stream().map(contig ->
+                        new QGenomicRegions.QueryInterval(contig, 1, Integer.MAX_VALUE)).toList()
+                : regions.queryIntervals();
+            Boundary boundary = Boundary.fromQcLine(state.lastCheckpointLine);
+            VariantCursor indexed = indexedCursorAfter(boundary, intervals);
             indexedResumeUsed = true;
             System.out.println("Indexed QC resume sought directly to durable boundary "
-                + state.lastRowId + " using " + variantIndex);
+                + boundary.rowId() + " using " + variantIndex);
             System.out.flush();
             return indexed;
         }
@@ -1032,9 +1069,8 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             && !sourceHeader.samplesWereAlreadySorted();
     }
 
-    private VariantCursor indexedCursorAfter(String boundaryId,
+    private VariantCursor indexedCursorAfter(Boundary boundary,
         List<QGenomicRegions.QueryInterval> intervals) throws IOException {
-        Boundary boundary = Boundary.parse(boundaryId);
         List<QGenomicRegions.QueryInterval> remaining = new ArrayList<>();
         boolean foundContig = false;
         for (QGenomicRegions.QueryInterval interval : intervals) {
@@ -1050,12 +1086,12 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         }
         if (remaining.isEmpty())
             throw new IOException("Indexed QC resume boundary is outside the selected source regions: "
-                + boundaryId);
+                + boundary.rowId());
         IndexedCursor cursor = new IndexedCursor(path, variantIndex, options.format(), remaining);
         try {
             while (cursor.hasNext()) {
                 VariantContext variant = cursor.next();
-                if (canonicalId(variant).equals(boundaryId))
+                if (canonicalId(variant).equals(boundary.rowId()))
                     return cursor;
             }
         } catch (IOException | RuntimeException e) {
@@ -1063,21 +1099,17 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             throw e;
         }
         cursor.close();
-        throw new IOException("Indexed QC resume could not find durable boundary " + boundaryId
+        throw new IOException("Indexed QC resume could not find durable boundary " + boundary.rowId()
             + " in " + path);
     }
 
-    private record Boundary(String contig, int position) {
-        static Boundary parse(String canonicalId) throws IOException {
-            int first = canonicalId.indexOf(':');
-            int second = first < 0 ? -1 : canonicalId.indexOf(':', first + 1);
-            if (first <= 0 || second <= first + 1)
-                throw new IOException("Malformed canonical variant boundary " + canonicalId);
+    private record Boundary(String rowId, String contig, int position) {
+        static Boundary fromQcLine(String line) throws IOException {
+            String[] fields = line.split("\t", 4);
             try {
-                return new Boundary(canonicalId.substring(0, first),
-                    Integer.parseInt(canonicalId.substring(first + 1, second)));
+                return new Boundary(fields[0], fields[1], Integer.parseInt(fields[2]));
             } catch (NumberFormatException e) {
-                throw new IOException("Malformed canonical variant boundary " + canonicalId, e);
+                throw new IOException("Invalid position in checkpoint boundary for " + fields[0], e);
             }
         }
     }
@@ -1091,8 +1123,8 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
 
     private static Evaluation parseQcEvaluation(String line) throws IOException {
         String[] fields = line.split("\\t", -1);
-        if (fields.length != 27)
-            throw new IOException("Malformed variant-QC checkpoint record: expected 27 fields, found "
+        if (fields.length != 28)
+            throw new IOException("Malformed variant-QC checkpoint record: expected 28 fields, found "
                 + fields.length);
         try {
             boolean included;
@@ -1105,7 +1137,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
                 checkpointNumber(fields[16]), Integer.parseInt(fields[17]), Integer.parseInt(fields[18]),
                 Integer.parseInt(fields[19]), Integer.parseInt(fields[20]), fields[21], included,
                 fields[23].equals(".") ? "" : fields[23], fields[24],
-                fields[26].equals(".") ? "" : fields[26]);
+                fields[26].equals(".") ? "" : fields[26], Integer.parseInt(fields[27]));
         } catch (NumberFormatException e) {
             throw new IOException("Malformed numeric field in variant-QC checkpoint record " + fields[0], e);
         }
@@ -1215,6 +1247,17 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         int heterozygous;
         int homAlt;
         int hweSamples;
+        int partialGtSamples;
+
+        void addDosage(double dosage) {
+            if (Double.isNaN(dosage)) {
+                missingSamples++;
+            } else {
+                alternateAlleleCount += dosage;
+                dosageSumSquares += dosage * dosage;
+                calledSamples++;
+            }
+        }
     }
 
     private record VcfFormatLayout(int formatEnd, int fieldCount,
@@ -1240,16 +1283,14 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             Genotype genotype = variant.getGenotype(sample);
             Double dosage = selectedField == GenotypeField.DS
                 ? dosageFromDs(genotype, variant) : dosageFromGt(genotype, alternate, variant);
-            if (dosage == null) {
-                counts.missingSamples++;
-            } else {
-                counts.alternateAlleleCount += dosage;
-                counts.dosageSumSquares += dosage * dosage;
-                counts.calledSamples++;
-            }
+            counts.addDosage(dosage == null ? Double.NaN : dosage);
 
             if (genotype != null && !genotype.isFiltered() && genotype.isCalled()
                 && genotype.getPloidy() == 2) {
+                if (genotype.isMixed()) {
+                    counts.partialGtSamples++;
+                    continue;
+                }
                 int alternateCopies = 0;
                 boolean valid = true;
                 for (Allele allele : genotype.getAlleles()) {
@@ -1277,6 +1318,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             return evaluateQc(variant);
         VcfFormatLayout layout = vcfFormatLayout(encoded, variant);
         QcGenotypeCounts counts = new QcGenotypeCounts();
+        double[] dosages = reorderedDs == null ? null : reorderedDs.get();
         int sampleStart = layout.formatEnd() + 1;
         for (int sample = 0; sample < sourceSampleIds.length; sample++) {
             if (sampleStart > encoded.length())
@@ -1289,10 +1331,18 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
                 throw vcfSampleCountError(variant, sample + 1);
             }
             int sampleEnd = separator < 0 ? encoded.length() : separator;
-            accumulateRawVcfSample(encoded, sampleStart, sampleEnd, layout,
-                analysisSampleMask[sample], variant, counts);
+            boolean selected = analysisSampleMask[sample];
+            double dosage = parseRawVcfSample(encoded, sampleStart, sampleEnd, layout,
+                selected, variant, counts);
+            if (dosages != null)
+                dosages[sample] = dosage;
+            else if (selected)
+                counts.addDosage(dosage);
             sampleStart = sampleEnd + 1;
         }
+        if (dosages != null)
+            for (int sample : analysisSampleIndices)
+                counts.addDosage(dosages[sample]);
         return finishQcEvaluation(variant, counts);
     }
 
@@ -1333,7 +1383,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         return end - start == expected.length() && text.regionMatches(start, expected, 0, expected.length());
     }
 
-    private void accumulateRawVcfSample(String encoded, int sampleStart, int sampleEnd,
+    private double parseRawVcfSample(String encoded, int sampleStart, int sampleEnd,
         VcfFormatLayout layout, boolean selected, VariantContext variant,
         QcGenotypeCounts counts) throws IOException {
         int gtStart = -1;
@@ -1393,7 +1443,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         }
 
         if (!selected)
-            return;
+            return Double.NaN;
         double dosage = Double.NaN;
         if (!filtered) {
             if (selectedField == GenotypeField.DS) {
@@ -1401,22 +1451,19 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             } else if (called) {
                 if (ploidy != 2)
                     throw new IOException("Only diploid GT values are supported at " + canonicalId(variant));
-                dosage = alternateCopies;
+                if (completeBiallelicGt)
+                    dosage = alternateCopies;
             }
         }
-        if (Double.isNaN(dosage)) {
-            counts.missingSamples++;
-        } else {
-            counts.alternateAlleleCount += dosage;
-            counts.dosageSumSquares += dosage * dosage;
-            counts.calledSamples++;
-        }
+        if (!filtered && called && ploidy == 2 && !completeBiallelicGt)
+            counts.partialGtSamples++;
         if (!filtered && completeBiallelicGt) {
             if (alternateCopies == 0) counts.homRef++;
             else if (alternateCopies == 1) counts.heterozygous++;
             else counts.homAlt++;
             counts.hweSamples++;
         }
+        return dosage;
     }
 
     private static boolean isFilteredRaw(String encoded, int start, int end,
@@ -1463,14 +1510,15 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         int hweSamples = counts.hweSamples;
 
         String rowId = canonicalId(variant);
+        double hweP = hweSamples == 0 ? Double.NaN : hardyWeinbergExact(homRef, heterozygous, homAlt);
         if (calledSamples == 0) {
             if (options.missingPolicy() == MissingPolicy.ERROR)
                 throw new IOException("No called " + selectedField + " values at " + rowId
                     + "; use --genotype-missing exclude-variant after confirming the source field");
             return new Evaluation(rowId, 0, missingSamples, 0, 0,
-                0, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0,
-                0, 0, 0, "no_calls", false,
-                "no_called_genotypes", regionMemberships(variant), "");
+                0, Double.NaN, Double.NaN, Double.NaN, hweP, hweSamples,
+                homRef, heterozygous, homAlt, "no_calls", false,
+                "no_called_genotypes", regionMemberships(variant), "", counts.partialGtSamples);
         }
 
         double alleleNumber = 2.0 * calledSamples;
@@ -1481,7 +1529,6 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         double maf = Math.min(eaf, 1 - eaf);
         double mac = Math.min(alternateAlleleCount, alleleNumber - alternateAlleleCount);
         String classification = classify(mac);
-        double hweP = hweSamples == 0 ? Double.NaN : hardyWeinbergExact(homRef, heterozygous, homAlt);
 
         List<String> reasons = new ArrayList<>();
         if (classification.equals("monomorphic"))
@@ -1505,7 +1552,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             alleleNumber, counts.dosageSumSquares, eaf, maf, mac, hweP, hweSamples,
             homRef, heterozygous, homAlt, classification, accepted,
             String.join(";", reasons), regionMemberships(variant),
-            String.join(";", frequencyReasons));
+            String.join(";", frequencyReasons), counts.partialGtSamples);
     }
 
     private Double dosageFromDs(Genotype genotype, VariantContext variant) throws IOException {
@@ -1538,7 +1585,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             return null;
         if (genotype.getPloidy() != 2)
             throw new IOException("Only diploid GT values are supported at " + canonicalId(variant));
-        return (double) genotype.countAllele(alternate);
+        return genotype.isMixed() ? null : (double) genotype.countAllele(alternate);
     }
 
     private static String classify(double mac) {
@@ -1555,44 +1602,46 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
     static double hardyWeinbergExact(int observedHomRef, int observedHets, int observedHomAlt) {
         if (observedHomRef < 0 || observedHets < 0 || observedHomAlt < 0)
             throw new IllegalArgumentException("Genotype counts must not be negative");
-        int observations = observedHomRef + observedHets + observedHomAlt;
+        int observations = Math.toIntExact((long) observedHomRef + observedHets + observedHomAlt);
         if (observations == 0)
             return Double.NaN;
         int rareCopies = 2 * Math.min(observedHomRef, observedHomAlt) + observedHets;
-        int commonCopies = 2 * observations - rareCopies;
-        double[] probabilities = new double[rareCopies + 1];
-        int midpoint = (int) ((long) rareCopies * commonCopies / (2L * observations));
+        long commonCopies = 2L * observations - rareCopies;
+        // Only heterozygote counts with the same parity as rareCopies are possible.
+        double[] probabilities = new double[rareCopies / 2 + 1];
+        int midpoint = (int) (rareCopies * commonCopies / (2L * observations));
         if ((midpoint & 1) != (rareCopies & 1))
             midpoint++;
-        probabilities[midpoint] = 1.0;
+        probabilities[midpoint / 2] = 1.0;
         double sum = 1.0;
 
         int rareHom = (rareCopies - midpoint) / 2;
         int commonHom = observations - midpoint - rareHom;
         for (int het = midpoint; het >= 2; het -= 2) {
-            probabilities[het - 2] = probabilities[het] * het * (het - 1.0)
+            int index = het / 2;
+            probabilities[index - 1] = probabilities[index] * het * (het - 1.0)
                 / (4.0 * (rareHom + 1.0) * (commonHom + 1.0));
-            sum += probabilities[het - 2];
+            sum += probabilities[index - 1];
             rareHom++;
             commonHom++;
         }
         rareHom = (rareCopies - midpoint) / 2;
         commonHom = observations - midpoint - rareHom;
         for (int het = midpoint; het <= rareCopies - 2; het += 2) {
-            probabilities[het + 2] = probabilities[het] * 4.0 * rareHom * commonHom
+            int index = het / 2;
+            probabilities[index + 1] = probabilities[index] * 4.0 * rareHom * commonHom
                 / ((het + 2.0) * (het + 1.0));
-            sum += probabilities[het + 2];
+            sum += probabilities[index + 1];
             rareHom--;
             commonHom--;
         }
-        for (int i = 0; i < probabilities.length; i++)
-            probabilities[i] /= sum;
-        double observedProbability = probabilities[observedHets];
+        // Use a relative tolerance for roundoff at ties, including very rare tables.
+        double cutoff = probabilities[observedHets / 2] * (1.0 + 1e-12);
         double p = 0;
         for (double probability : probabilities)
-            if (probability <= observedProbability + 1e-12)
+            if (probability <= cutoff)
                 p += probability;
-        return Math.min(1.0, p);
+        return Math.min(1.0, p / sum);
     }
 
     static String progressMessage(String label, long processedRecords, long totalRecords,
@@ -1635,7 +1684,7 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
         return new Evaluation(canonicalId(variant), 0, 0, Double.NaN, Double.NaN,
             Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0,
             0, 0, 0, classification, false, reason,
-            regionMemberships(variant), "");
+            regionMemberships(variant), "", 0);
     }
 
     private static String canonicalId(VariantContext variant) {
@@ -1678,7 +1727,8 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
             evaluation.exclusionReason().isEmpty() ? "." : evaluation.exclusionReason(),
             evaluation.regionSets(),
             options.frequencyScope().name().toLowerCase(Locale.ROOT),
-            evaluation.alignedFrequencyReason().isEmpty() ? "." : evaluation.alignedFrequencyReason());
+            evaluation.alignedFrequencyReason().isEmpty() ? "." : evaluation.alignedFrequencyReason(),
+            Integer.toString(evaluation.partialGtSamples()));
     }
 
     private String regionMemberships(VariantContext variant) {

@@ -37,6 +37,19 @@ class QDelimitedMatrixSourceTest {
     }
 
     @Test
+    void rejectsHeaderReorderingBetweenMetadataAndDataPasses(@TempDir Path directory) throws Exception {
+        Path matrix = directory.resolve("samples.csv");
+        Files.writeString(matrix, ",S1,S2\nv,0,1\n");
+        QDelimitedMatrixSource source = new QDelimitedMatrixSource(matrix, cCommonDelimiter, "#");
+        Files.writeString(matrix, ",S2,S1\nv,1,0\n");
+        assertThrows(IOException.class, () -> {
+            try (var reader = source.open(new int[]{1, 0})) {
+                reader.readBlock(1);
+            }
+        });
+    }
+
+    @Test
     void rejectsDuplicateSampleAndRowIdentifiers(@TempDir Path temporaryDirectory) throws Exception {
         Path duplicateSamples = temporaryDirectory.resolve("duplicate-samples.csv");
         Files.writeString(duplicateSamples, ",S1,S1\nr1,0,1\n");

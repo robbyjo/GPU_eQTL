@@ -48,16 +48,23 @@ class QBcf22CodecTest {
             int[] selected = {2, 0, 1};
             vcf.selectAnalysisSamples(selected); binary.selectAnalysisSamples(selected);
             assertEquals(3, binary.metadata().rowCount());
-            assertTrue(binary.metadata().cacheSignatureTag().endsWith(";" + QVariantMatrixSource.BCF_READER_SIGNATURE));
+            assertTrue(binary.metadata().cacheSignatureTag().contains(";" + QVariantMatrixSource.BCF_READER_SIGNATURE));
             assertFalse(vcf.metadata().cacheSignatureTag().contains(QVariantMatrixSource.BCF_READER_SIGNATURE));
             assertEquals(vcf.summary(), binary.summary());
             assertEquals(Files.readString(vcfQc), Files.readString(bcfQc));
+            String[] third = Files.readAllLines(bcfQc).get(3).split("\t");
+            assertEquals("1", third[27]);
+            assertArrayEquals(new String[]{"2", "1", "2.0", "4.0"},
+                java.util.Arrays.copyOfRange(third, 8, 12)); // Full calls are 1/1 and 0/0.
+            assertEquals(field == QVariantMatrixSource.GenotypeField.GT,
+                binary.metadata().cacheSignatureTag().contains(QVariantMatrixSource.PARTIAL_GT_QC_SIGNATURE));
             for (int pass = 0; pass < 2; pass++) {
                 try (var a = vcf.open(selected); var b = binary.open(selected)) {
                     var expected = a.readBlock(10); var actual = b.readBlock(10);
                     assertArrayEquals(expected.rowIds(), actual.rowIds());
                     for (int row = 0; row < 3; row++)
                         assertArrayEquals(expected.values()[row], actual.values()[row], 0);
+                    assertArrayEquals(new double[]{0, 2, gov.nih.utils.QDataUtils.kUndefinedValue}, actual.values()[2]);
                     assertNull(a.readBlock(1)); assertNull(b.readBlock(1));
                 }
             }

@@ -19,6 +19,7 @@ package gov.nih.parallel;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 
@@ -29,19 +30,20 @@ public class QParallelUtils
 {
 	public static final void waitOnLock(ILockable lock)
 	{
-		do
-		{
-			synchronized(lock)
-			{
-				try
-				{
-					if (!lock.hasNext())
-						break;
-					lock.wait();
+		boolean interrupted = false;
+		try {
+			synchronized (lock) {
+				while (lock.hasNext()) {
+					try {
+						lock.wait();
+					} catch (InterruptedException e) {
+						interrupted = true;
+					}
 				}
-				catch (Exception e) {} // Interrupted exception is ignored
 			}
-		} while (true);
+		} finally {
+			if (interrupted) Thread.currentThread().interrupt();
+		}
 	}
 
 	/**
@@ -56,36 +58,30 @@ public class QParallelUtils
 	 */
 	public static final QParallelJobState executeSimpleParallelJob(IJobOwner owner, ISimpleParallelJob job, int startIter, int endIter, int numThreads)
 	{
-		List<IGenericParallelJob> jobList = new ArrayList<IGenericParallelJob>();
-		QSynchronizedCounter
-			counter = new QSynchronizedCounter(startIter, endIter),
-			lock = new QSynchronizedCounter(0, numThreads);
-		for (int i = 0; i < numThreads; i++) {
-			QSimpleParallelJob curJob = new QSimpleParallelJob(i, owner, job.clone(), counter, lock);
-			jobList.add(curJob);
-		}
-		QThreadPool.mDefaultThreadPool.addAllJobs(jobList);
-		waitOnLock(lock);
-		return counter.hasNext() ? new QParallelJobState(owner, job, counter, numThreads) : null;
+		return runJobs(owner, job, new QSynchronizedCounter(startIter, endIter), numThreads);
 	}
 
 	public static final QParallelJobState resumeParallelJob(QParallelJobState state)
 	{
 		if (state == null || !state.isResumable())
 			return null;
-		List<IGenericParallelJob> jobList = new ArrayList<IGenericParallelJob>();
-		int numThreads = state.getNumThreads();
-		IJobOwner owner = state.getOwner();
-		ISimpleParallelJob job = state.getJob();
-		QSynchronizedCounter
-			counter = state.getCounter(),
-			lock = new QSynchronizedCounter(0, numThreads);
-		for (int i = 0; i < numThreads; i++) {
-			QSimpleParallelJob curJob = new QSimpleParallelJob(i, owner, job.clone(), counter, lock);
-			jobList.add(curJob);
-		}
-		QThreadPool.mDefaultThreadPool.addAllJobs(jobList);
+		return runJobs(state.getOwner(), state.getJob(), state.getCounter(), state.getNumThreads());
+	}
+
+	private static QParallelJobState runJobs(IJobOwner owner, ISimpleParallelJob job,
+		QSynchronizedCounter counter, int numThreads)
+	{
+		if (numThreads <= 0) throw new IllegalArgumentException("Worker count must be positive");
+		List<QSimpleParallelJob> jobs = new ArrayList<>(numThreads);
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		QSynchronizedCounter lock = new QSynchronizedCounter(0, numThreads);
+		for (int i = 0; i < numThreads; i++)
+			jobs.add(new QSimpleParallelJob(i, owner, job.clone(), counter, lock, failure));
+		QThreadPool.mDefaultThreadPool.addAllJobs(jobs);
 		waitOnLock(lock);
+		Throwable problem = failure.get();
+		if (problem instanceof RuntimeException exception) throw exception;
+		if (problem instanceof Error error) throw error;
 		return counter.hasNext() ? new QParallelJobState(owner, job, counter, numThreads) : null;
 	}
 

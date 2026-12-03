@@ -8,6 +8,7 @@
 package gov.nih.gpu.opencl;
 
 import gov.nih.gpu.GpuContext;
+import gov.nih.gpu.NativeBuffer;
 import gov.nih.gpu.GpuDevice;
 import gov.nih.gpu.GpuExecutionMetrics;
 import gov.nih.gpu.GpuException;
@@ -15,6 +16,7 @@ import gov.nih.gpu.GpuPatternStatisticsPlan;
 import gov.nih.gpu.GpuPatternStatisticsResult;
 import gov.nih.gpu.GpuPatternStatisticsSupport;
 import gov.nih.gpu.GpuPrecision;
+import gov.nih.gpu.GpuResource;
 
 import org.jocl.Pointer;
 import org.jocl.Sizeof;
@@ -62,31 +64,21 @@ final class JoclGpuContext implements GpuContext {
 	private cl_command_queue queue;
 	private cl_program program;
 	private cl_kernel kernel;
-	private cl_mem inputABuffer;
-	private cl_mem inputBBuffer;
-	private cl_mem outputBuffer;
-	private long inputACapacity;
-	private long inputBCapacity;
-	private long outputCapacity;
+	private final DeviceBuffer inputABuffer = new DeviceBuffer(CL_MEM_READ_ONLY);
+	private final DeviceBuffer inputBBuffer = new DeviceBuffer(CL_MEM_READ_ONLY);
+	private final DeviceBuffer outputBuffer = new DeviceBuffer(CL_MEM_READ_WRITE);
 	private cl_program patternProgram;
 	private cl_kernel patternFinalizeKernel;
-	private cl_mem patternUpperBuffer;
-	private cl_mem patternSumsBuffer;
-	private cl_mem patternObservedBuffer;
-	private cl_mem patternCompactBuffer;
-	private long patternUpperCapacity;
-	private long patternSumsCapacity;
-	private long patternObservedCapacity;
-	private long patternCompactCapacity;
+	private final DeviceBuffer patternUpperBuffer = new DeviceBuffer(CL_MEM_READ_ONLY);
+	private final DeviceBuffer patternSumsBuffer = new DeviceBuffer(CL_MEM_READ_ONLY);
+	private final DeviceBuffer patternObservedBuffer = new DeviceBuffer(CL_MEM_READ_ONLY);
+	private final DeviceBuffer patternCompactBuffer = new DeviceBuffer(CL_MEM_WRITE_ONLY);
 	private cl_program residualProgram;
 	private cl_kernel residualCoefficientKernel;
 	private cl_kernel residualApplyKernel;
-	private cl_mem residualValuesBuffer;
-	private cl_mem residualQBuffer;
-	private cl_mem residualCoefficientsBuffer;
-	private long residualValuesCapacity;
-	private long residualQCapacity;
-	private long residualCoefficientsCapacity;
+	private final DeviceBuffer residualValuesBuffer = new DeviceBuffer(CL_MEM_READ_WRITE);
+	private final DeviceBuffer residualQBuffer = new DeviceBuffer(CL_MEM_READ_ONLY);
+	private final DeviceBuffer residualCoefficientsBuffer = new DeviceBuffer(CL_MEM_READ_WRITE);
 	private Object residualProjectionSource;
 	private GpuPrecision residualPrecision;
 	private int residualProjectionSamples;
@@ -188,26 +180,23 @@ final class JoclGpuContext implements GpuContext {
 		long inputBBytes = Math.multiplyExact((long) inputB.length, Sizeof.cl_double);
 		long outputBytes = Math.multiplyExact((long) outputElements, Sizeof.cl_double);
 		long phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		inputABuffer = ensureBuffer(inputABuffer, inputABytes, inputACapacity, CL_MEM_READ_ONLY);
-		inputACapacity = Math.max(inputACapacity, inputABytes);
-		inputBBuffer = ensureBuffer(inputBBuffer, inputBBytes, inputBCapacity, CL_MEM_READ_ONLY);
-		inputBCapacity = Math.max(inputBCapacity, inputBBytes);
-		outputBuffer = ensureBuffer(outputBuffer, outputBytes, outputCapacity, CL_MEM_READ_WRITE);
-		outputCapacity = Math.max(outputCapacity, outputBytes);
+		inputABuffer.ensureCapacity(inputABytes);
+		inputBBuffer.ensureCapacity(inputBBytes);
+		outputBuffer.ensureCapacity(outputBytes);
 		double[] output = new double[outputElements];
 		long setupNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer, CL_TRUE, 0, inputABytes,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer.handle(), CL_TRUE, 0, inputABytes,
 			Pointer.to(inputA), 0, null, null), "clEnqueueWriteBuffer(inputA)");
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer, CL_TRUE, 0, inputBBytes,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer.handle(), CL_TRUE, 0, inputBBytes,
 			Pointer.to(inputB), 0, null, null), "clEnqueueWriteBuffer(inputB)");
 		long uploadNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clSetKernelArg(kernel, 0, Sizeof.cl_mem, Pointer.to(outputBuffer)), "clSetKernelArg(0)");
-		JoclGpuBackend.check(clSetKernelArg(kernel, 1, Sizeof.cl_mem, Pointer.to(inputABuffer)), "clSetKernelArg(1)");
-		JoclGpuBackend.check(clSetKernelArg(kernel, 2, Sizeof.cl_mem, Pointer.to(inputBBuffer)), "clSetKernelArg(2)");
+		JoclGpuBackend.check(clSetKernelArg(kernel, 0, Sizeof.cl_mem, Pointer.to(outputBuffer.handle())), "clSetKernelArg(0)");
+		JoclGpuBackend.check(clSetKernelArg(kernel, 1, Sizeof.cl_mem, Pointer.to(inputABuffer.handle())), "clSetKernelArg(1)");
+		JoclGpuBackend.check(clSetKernelArg(kernel, 2, Sizeof.cl_mem, Pointer.to(inputBBuffer.handle())), "clSetKernelArg(2)");
 		JoclGpuBackend.check(clSetKernelArg(kernel, 3, localMemoryBytes, null), "clSetKernelArg(3)");
 		JoclGpuBackend.check(clSetKernelArg(kernel, 4, localMemoryBytes, null), "clSetKernelArg(4)");
 		JoclGpuBackend.check(clSetKernelArg(kernel, 5, Sizeof.cl_int, Pointer.to(new int[] { widthA })), "clSetKernelArg(5)");
@@ -218,7 +207,7 @@ final class JoclGpuContext implements GpuContext {
 		long computeNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueReadBuffer(queue, outputBuffer, CL_TRUE, 0, outputBytes,
+		JoclGpuBackend.check(clEnqueueReadBuffer(queue, outputBuffer.handle(), CL_TRUE, 0, outputBytes,
 			Pointer.to(output), 0, null, null), "clEnqueueReadBuffer");
 		long downloadNanos = elapsed(phaseStart);
 		lastExecutionMetrics = profilingEnabled
@@ -254,26 +243,23 @@ final class JoclGpuContext implements GpuContext {
 		long inputBBytes = Math.multiplyExact((long) inputB.length, Sizeof.cl_float);
 		long outputBytes = Math.multiplyExact((long) outputElements, Sizeof.cl_float);
 		long phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		inputABuffer = ensureBuffer(inputABuffer, inputABytes, inputACapacity, CL_MEM_READ_ONLY);
-		inputACapacity = Math.max(inputACapacity, inputABytes);
-		inputBBuffer = ensureBuffer(inputBBuffer, inputBBytes, inputBCapacity, CL_MEM_READ_ONLY);
-		inputBCapacity = Math.max(inputBCapacity, inputBBytes);
-		outputBuffer = ensureBuffer(outputBuffer, outputBytes, outputCapacity, CL_MEM_READ_WRITE);
-		outputCapacity = Math.max(outputCapacity, outputBytes);
+		inputABuffer.ensureCapacity(inputABytes);
+		inputBBuffer.ensureCapacity(inputBBytes);
+		outputBuffer.ensureCapacity(outputBytes);
 		float[] output = new float[outputElements];
 		long setupNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer, CL_TRUE, 0, inputABytes,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer.handle(), CL_TRUE, 0, inputABytes,
 			Pointer.to(inputA), 0, null, null), "clEnqueueWriteBuffer(inputA)");
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer, CL_TRUE, 0, inputBBytes,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer.handle(), CL_TRUE, 0, inputBBytes,
 			Pointer.to(inputB), 0, null, null), "clEnqueueWriteBuffer(inputB)");
 		long uploadNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clSetKernelArg(kernel, 0, Sizeof.cl_mem, Pointer.to(outputBuffer)), "clSetKernelArg(0)");
-		JoclGpuBackend.check(clSetKernelArg(kernel, 1, Sizeof.cl_mem, Pointer.to(inputABuffer)), "clSetKernelArg(1)");
-		JoclGpuBackend.check(clSetKernelArg(kernel, 2, Sizeof.cl_mem, Pointer.to(inputBBuffer)), "clSetKernelArg(2)");
+		JoclGpuBackend.check(clSetKernelArg(kernel, 0, Sizeof.cl_mem, Pointer.to(outputBuffer.handle())), "clSetKernelArg(0)");
+		JoclGpuBackend.check(clSetKernelArg(kernel, 1, Sizeof.cl_mem, Pointer.to(inputABuffer.handle())), "clSetKernelArg(1)");
+		JoclGpuBackend.check(clSetKernelArg(kernel, 2, Sizeof.cl_mem, Pointer.to(inputBBuffer.handle())), "clSetKernelArg(2)");
 		JoclGpuBackend.check(clSetKernelArg(kernel, 3, localMemoryBytes, null), "clSetKernelArg(3)");
 		JoclGpuBackend.check(clSetKernelArg(kernel, 4, localMemoryBytes, null), "clSetKernelArg(4)");
 		JoclGpuBackend.check(clSetKernelArg(kernel, 5, Sizeof.cl_int, Pointer.to(new int[] { widthA })), "clSetKernelArg(5)");
@@ -284,7 +270,7 @@ final class JoclGpuContext implements GpuContext {
 		long computeNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueReadBuffer(queue, outputBuffer, CL_TRUE, 0, outputBytes,
+		JoclGpuBackend.check(clEnqueueReadBuffer(queue, outputBuffer.handle(), CL_TRUE, 0, outputBytes,
 			Pointer.to(output), 0, null, null), "clEnqueueReadBuffer");
 		long downloadNanos = elapsed(phaseStart);
 		lastExecutionMetrics = profilingEnabled
@@ -328,34 +314,20 @@ final class JoclGpuContext implements GpuContext {
 		long compactBytes = Math.multiplyExact((long) compact.length, Sizeof.cl_double);
 
 		long setupStarted = profilingEnabled ? System.nanoTime() : 0;
-		inputABuffer = ensureBuffer(inputABuffer, maximumDesignBytes,
-			inputACapacity, CL_MEM_READ_ONLY);
-		inputACapacity = Math.max(inputACapacity, maximumDesignBytes);
-		inputBBuffer = ensureBuffer(inputBBuffer, aggregateBytes,
-			inputBCapacity, CL_MEM_READ_ONLY);
-		inputBCapacity = Math.max(inputBCapacity, aggregateBytes);
-		outputBuffer = ensureBuffer(outputBuffer, maximumProductBytes,
-			outputCapacity, CL_MEM_READ_WRITE);
-		outputCapacity = Math.max(outputCapacity, maximumProductBytes);
-		patternUpperBuffer = ensureBuffer(patternUpperBuffer, maximumUpperBytes,
-			patternUpperCapacity, CL_MEM_READ_ONLY);
-		patternUpperCapacity = Math.max(patternUpperCapacity, maximumUpperBytes);
-		patternSumsBuffer = ensureBuffer(patternSumsBuffer, maximumSumsBytes,
-			patternSumsCapacity, CL_MEM_READ_ONLY);
-		patternSumsCapacity = Math.max(patternSumsCapacity, maximumSumsBytes);
-		patternObservedBuffer = ensureBuffer(patternObservedBuffer, maximumObservedBytes,
-			patternObservedCapacity, CL_MEM_READ_ONLY);
-		patternObservedCapacity = Math.max(patternObservedCapacity, maximumObservedBytes);
-		patternCompactBuffer = ensureBuffer(patternCompactBuffer, compactBytes,
-			patternCompactCapacity, CL_MEM_WRITE_ONLY);
-		patternCompactCapacity = Math.max(patternCompactCapacity, compactBytes);
+		inputABuffer.ensureCapacity(maximumDesignBytes);
+		inputBBuffer.ensureCapacity(aggregateBytes);
+		outputBuffer.ensureCapacity(maximumProductBytes);
+		patternUpperBuffer.ensureCapacity(maximumUpperBytes);
+		patternSumsBuffer.ensureCapacity(maximumSumsBytes);
+		patternObservedBuffer.ensureCapacity(maximumObservedBytes);
+		patternCompactBuffer.ensureCapacity(compactBytes);
 		long setupNanos = elapsed(setupStarted);
 
 		long uploadNanos = 0;
 		long computeNanos = 0;
 		long uploadedBytes = aggregateBytes;
 		long phaseStarted = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer, CL_TRUE, 0,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer.handle(), CL_TRUE, 0,
 			aggregateBytes, Pointer.to(aggregateInputs), 0, null, null),
 			"clEnqueueWriteBuffer(pattern aggregate inputs)");
 		uploadNanos += elapsed(phaseStarted);
@@ -371,16 +343,16 @@ final class JoclGpuContext implements GpuContext {
 			long sumsBytes = Math.multiplyExact((long) count * rank, Sizeof.cl_double);
 			long observedBytes = Math.multiplyExact((long) count, Sizeof.cl_int);
 			phaseStarted = profilingEnabled ? System.nanoTime() : 0;
-			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer, CL_TRUE, 0,
+			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer.handle(), CL_TRUE, 0,
 				designBytes, Pointer.to(designMasks), 0, null, null),
 				"clEnqueueWriteBuffer(pattern design)");
-			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, patternUpperBuffer, CL_TRUE, 0,
+			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, patternUpperBuffer.handle(), CL_TRUE, 0,
 				upperBytes, Pointer.to(upper), 0, null, null),
 				"clEnqueueWriteBuffer(pattern R)");
-			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, patternSumsBuffer, CL_TRUE, 0,
+			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, patternSumsBuffer.handle(), CL_TRUE, 0,
 				sumsBytes, Pointer.to(designSums), 0, null, null),
 				"clEnqueueWriteBuffer(pattern design sums)");
-			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, patternObservedBuffer, CL_TRUE, 0,
+			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, patternObservedBuffer.handle(), CL_TRUE, 0,
 				observedBytes, Pointer.to(observedCounts), 0, null, null),
 				"clEnqueueWriteBuffer(pattern counts)");
 			uploadNanos += elapsed(phaseStarted);
@@ -390,11 +362,11 @@ final class JoclGpuContext implements GpuContext {
 				* Double.BYTES;
 			phaseStarted = profilingEnabled ? System.nanoTime() : 0;
 			JoclGpuBackend.check(clSetKernelArg(kernel, 0, Sizeof.cl_mem,
-				Pointer.to(outputBuffer)), "clSetKernelArg(pattern products)");
+				Pointer.to(outputBuffer.handle())), "clSetKernelArg(pattern products)");
 			JoclGpuBackend.check(clSetKernelArg(kernel, 1, Sizeof.cl_mem,
-				Pointer.to(inputABuffer)), "clSetKernelArg(pattern design)");
+				Pointer.to(inputABuffer.handle())), "clSetKernelArg(pattern design)");
 			JoclGpuBackend.check(clSetKernelArg(kernel, 2, Sizeof.cl_mem,
-				Pointer.to(inputBBuffer)), "clSetKernelArg(pattern aggregates)");
+				Pointer.to(inputBBuffer.handle())), "clSetKernelArg(pattern aggregates)");
 			JoclGpuBackend.check(clSetKernelArg(kernel, 3, localBytes, null),
 				"clSetKernelArg(pattern local A)");
 			JoclGpuBackend.check(clSetKernelArg(kernel, 4, localBytes, null),
@@ -419,7 +391,7 @@ final class JoclGpuContext implements GpuContext {
 		}
 
 		phaseStarted = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueReadBuffer(queue, patternCompactBuffer, CL_TRUE, 0,
+		JoclGpuBackend.check(clEnqueueReadBuffer(queue, patternCompactBuffer.handle(), CL_TRUE, 0,
 			compactBytes, Pointer.to(compact), 0, null, null),
 			"clEnqueueReadBuffer(compact pattern statistics)");
 		long downloadNanos = elapsed(phaseStarted);
@@ -448,10 +420,10 @@ final class JoclGpuContext implements GpuContext {
 		boolean uploadProjection = !isCachedProjection(rowMajorQ, GpuPrecision.FP64,
 			sampleCount, covariateRank);
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, residualValuesBuffer, CL_TRUE, 0,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, residualValuesBuffer.handle(), CL_TRUE, 0,
 			valuesBytes, Pointer.to(rowMajorValues), 0, null, null), "clEnqueueWriteBuffer(residualValues)");
 		if (uploadProjection) {
-			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, residualQBuffer, CL_TRUE, 0,
+			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, residualQBuffer.handle(), CL_TRUE, 0,
 				qBytes, Pointer.to(rowMajorQ), 0, null, null), "clEnqueueWriteBuffer(residualQ)");
 			rememberProjection(rowMajorQ, GpuPrecision.FP64, sampleCount, covariateRank);
 		}
@@ -462,7 +434,7 @@ final class JoclGpuContext implements GpuContext {
 		long computeNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueReadBuffer(queue, residualValuesBuffer, CL_TRUE, 0,
+		JoclGpuBackend.check(clEnqueueReadBuffer(queue, residualValuesBuffer.handle(), CL_TRUE, 0,
 			valuesBytes, Pointer.to(output), 0, null, null), "clEnqueueReadBuffer(residualValues)");
 		long downloadNanos = elapsed(phaseStart);
 		lastExecutionMetrics = profilingEnabled
@@ -490,10 +462,10 @@ final class JoclGpuContext implements GpuContext {
 		boolean uploadProjection = !isCachedProjection(rowMajorQ, GpuPrecision.FP32,
 			sampleCount, covariateRank);
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, residualValuesBuffer, CL_TRUE, 0,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, residualValuesBuffer.handle(), CL_TRUE, 0,
 			valuesBytes, Pointer.to(rowMajorValues), 0, null, null), "clEnqueueWriteBuffer(residualValues)");
 		if (uploadProjection) {
-			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, residualQBuffer, CL_TRUE, 0,
+			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, residualQBuffer.handle(), CL_TRUE, 0,
 				qBytes, Pointer.to(rowMajorQ), 0, null, null), "clEnqueueWriteBuffer(residualQ)");
 			rememberProjection(rowMajorQ, GpuPrecision.FP32, sampleCount, covariateRank);
 		}
@@ -504,7 +476,7 @@ final class JoclGpuContext implements GpuContext {
 		long computeNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueReadBuffer(queue, residualValuesBuffer, CL_TRUE, 0,
+		JoclGpuBackend.check(clEnqueueReadBuffer(queue, residualValuesBuffer.handle(), CL_TRUE, 0,
 			valuesBytes, Pointer.to(output), 0, null, null), "clEnqueueReadBuffer(residualValues)");
 		long downloadNanos = elapsed(phaseStart);
 		lastExecutionMetrics = profilingEnabled
@@ -518,17 +490,25 @@ final class JoclGpuContext implements GpuContext {
 		return profilingEnabled ? System.nanoTime() - startedAtNanos : 0;
 	}
 
-	private cl_mem ensureBuffer(cl_mem current, long requiredBytes, long currentCapacity, long flags) {
-		if (current != null && currentCapacity >= requiredBytes) {
-			return current;
+	private final class DeviceBuffer extends NativeBuffer<cl_mem> {
+		private final long flags;
+
+		DeviceBuffer(long flags) {
+			this.flags = flags;
 		}
-		if (current != null) {
-			clReleaseMemObject(current);
+
+		@Override
+		protected cl_mem allocate(long bytes) {
+			int[] status = new int[1];
+			cl_mem allocated = clCreateBuffer(context, flags, bytes, null, status);
+			JoclGpuBackend.check(status[0], "clCreateBuffer");
+			return allocated;
 		}
-		int[] status = new int[1];
-		cl_mem replacement = clCreateBuffer(context, flags, requiredBytes, null, status);
-		JoclGpuBackend.check(status[0], "clCreateBuffer");
-		return replacement;
+
+		@Override
+		protected void free(cl_mem buffer) {
+			JoclGpuBackend.check(clReleaseMemObject(buffer), "clReleaseMemObject");
+		}
 	}
 
 	private String getBuildLog(cl_program targetProgram) {
@@ -606,15 +586,15 @@ final class JoclGpuContext implements GpuContext {
 	private void setPatternFinalizeArguments(int rank, int productWidth, int variants,
 		int firstPattern, boolean meanFill) {
 		JoclGpuBackend.check(clSetKernelArg(patternFinalizeKernel, 0, Sizeof.cl_mem,
-			Pointer.to(outputBuffer)), "clSetKernelArg(finalize products)");
+			Pointer.to(outputBuffer.handle())), "clSetKernelArg(finalize products)");
 		JoclGpuBackend.check(clSetKernelArg(patternFinalizeKernel, 1, Sizeof.cl_mem,
-			Pointer.to(patternUpperBuffer)), "clSetKernelArg(finalize R)");
+			Pointer.to(patternUpperBuffer.handle())), "clSetKernelArg(finalize R)");
 		JoclGpuBackend.check(clSetKernelArg(patternFinalizeKernel, 2, Sizeof.cl_mem,
-			Pointer.to(patternSumsBuffer)), "clSetKernelArg(finalize sums)");
+			Pointer.to(patternSumsBuffer.handle())), "clSetKernelArg(finalize sums)");
 		JoclGpuBackend.check(clSetKernelArg(patternFinalizeKernel, 3, Sizeof.cl_mem,
-			Pointer.to(patternObservedBuffer)), "clSetKernelArg(finalize observed)");
+			Pointer.to(patternObservedBuffer.handle())), "clSetKernelArg(finalize observed)");
 		JoclGpuBackend.check(clSetKernelArg(patternFinalizeKernel, 4, Sizeof.cl_mem,
-			Pointer.to(patternCompactBuffer)), "clSetKernelArg(finalize output)");
+			Pointer.to(patternCompactBuffer.handle())), "clSetKernelArg(finalize output)");
 		JoclGpuBackend.check(clSetKernelArg(patternFinalizeKernel, 5, Sizeof.cl_int,
 			Pointer.to(new int[] {rank})), "clSetKernelArg(finalize rank)");
 		JoclGpuBackend.check(clSetKernelArg(patternFinalizeKernel, 6, Sizeof.cl_int,
@@ -676,26 +656,19 @@ final class JoclGpuContext implements GpuContext {
 	}
 
 	private void ensureResidualBuffers(long valuesBytes, long qBytes, long coefficientBytes) {
-		residualValuesBuffer = ensureBuffer(residualValuesBuffer, valuesBytes,
-			residualValuesCapacity, CL_MEM_READ_WRITE);
-		residualValuesCapacity = Math.max(residualValuesCapacity, valuesBytes);
-		if (residualQBuffer == null || residualQCapacity < qBytes) {
-			residualQBuffer = ensureBuffer(residualQBuffer, qBytes, residualQCapacity, CL_MEM_READ_ONLY);
-			residualQCapacity = qBytes;
+		residualValuesBuffer.ensureCapacity(valuesBytes);
+		if (residualQBuffer.ensureCapacity(qBytes))
 			residualProjectionSource = null;
-		}
-		residualCoefficientsBuffer = ensureBuffer(residualCoefficientsBuffer, coefficientBytes,
-			residualCoefficientsCapacity, CL_MEM_READ_WRITE);
-		residualCoefficientsCapacity = Math.max(residualCoefficientsCapacity, coefficientBytes);
+		residualCoefficientsBuffer.ensureCapacity(coefficientBytes);
 	}
 
 	private void executeResidualKernels(int rowCount, int sampleCount, int covariateRank) {
 		JoclGpuBackend.check(clSetKernelArg(residualCoefficientKernel, 0, Sizeof.cl_mem,
-			Pointer.to(residualValuesBuffer)), "clSetKernelArg(projection values)");
+			Pointer.to(residualValuesBuffer.handle())), "clSetKernelArg(projection values)");
 		JoclGpuBackend.check(clSetKernelArg(residualCoefficientKernel, 1, Sizeof.cl_mem,
-			Pointer.to(residualQBuffer)), "clSetKernelArg(projection Q)");
+			Pointer.to(residualQBuffer.handle())), "clSetKernelArg(projection Q)");
 		JoclGpuBackend.check(clSetKernelArg(residualCoefficientKernel, 2, Sizeof.cl_mem,
-			Pointer.to(residualCoefficientsBuffer)), "clSetKernelArg(projection coefficients)");
+			Pointer.to(residualCoefficientsBuffer.handle())), "clSetKernelArg(projection coefficients)");
 		JoclGpuBackend.check(clSetKernelArg(residualCoefficientKernel, 3, Sizeof.cl_int,
 			Pointer.to(new int[] { sampleCount })), "clSetKernelArg(projection samples)");
 		JoclGpuBackend.check(clSetKernelArg(residualCoefficientKernel, 4, Sizeof.cl_int,
@@ -705,11 +678,11 @@ final class JoclGpuContext implements GpuContext {
 			"clEnqueueNDRangeKernel(projection_coefficients)");
 
 		JoclGpuBackend.check(clSetKernelArg(residualApplyKernel, 0, Sizeof.cl_mem,
-			Pointer.to(residualValuesBuffer)), "clSetKernelArg(apply values)");
+			Pointer.to(residualValuesBuffer.handle())), "clSetKernelArg(apply values)");
 		JoclGpuBackend.check(clSetKernelArg(residualApplyKernel, 1, Sizeof.cl_mem,
-			Pointer.to(residualQBuffer)), "clSetKernelArg(apply Q)");
+			Pointer.to(residualQBuffer.handle())), "clSetKernelArg(apply Q)");
 		JoclGpuBackend.check(clSetKernelArg(residualApplyKernel, 2, Sizeof.cl_mem,
-			Pointer.to(residualCoefficientsBuffer)), "clSetKernelArg(apply coefficients)");
+			Pointer.to(residualCoefficientsBuffer.handle())), "clSetKernelArg(apply coefficients)");
 		JoclGpuBackend.check(clSetKernelArg(residualApplyKernel, 3, Sizeof.cl_int,
 			Pointer.to(new int[] { sampleCount })), "clSetKernelArg(apply samples)");
 		JoclGpuBackend.check(clSetKernelArg(residualApplyKernel, 4, Sizeof.cl_int,
@@ -737,18 +710,13 @@ final class JoclGpuContext implements GpuContext {
 	@Override
 	public synchronized void releaseResidualizationResources() {
 		ensureOpen();
-		releaseResidualBuffers();
-		releaseResidualProgram();
+		GpuResource.closeAll(this::releaseResidualBuffers, this::releaseResidualProgram);
 	}
 
 	private void releaseResidualBuffers() {
-		if (residualValuesBuffer != null) clReleaseMemObject(residualValuesBuffer);
-		if (residualQBuffer != null) clReleaseMemObject(residualQBuffer);
-		if (residualCoefficientsBuffer != null) clReleaseMemObject(residualCoefficientsBuffer);
-		residualValuesBuffer = residualQBuffer = residualCoefficientsBuffer = null;
-		residualValuesCapacity = residualQCapacity = residualCoefficientsCapacity = 0;
 		residualProjectionSource = null;
 		residualProjectionSamples = residualProjectionRank = 0;
+		GpuResource.closeAll(residualValuesBuffer, residualQBuffer, residualCoefficientsBuffer);
 	}
 
 	private void releaseResidualProgram() {
@@ -780,14 +748,9 @@ final class JoclGpuContext implements GpuContext {
 	private void releasePatternResources() {
 		if (patternFinalizeKernel != null) clReleaseKernel(patternFinalizeKernel);
 		if (patternProgram != null) clReleaseProgram(patternProgram);
-		if (patternUpperBuffer != null) clReleaseMemObject(patternUpperBuffer);
-		if (patternSumsBuffer != null) clReleaseMemObject(patternSumsBuffer);
-		if (patternObservedBuffer != null) clReleaseMemObject(patternObservedBuffer);
-		if (patternCompactBuffer != null) clReleaseMemObject(patternCompactBuffer);
 		patternFinalizeKernel = null;
 		patternProgram = null;
-		patternUpperBuffer = patternSumsBuffer = patternObservedBuffer = patternCompactBuffer = null;
-		patternUpperCapacity = patternSumsCapacity = patternObservedCapacity = patternCompactCapacity = 0;
+		GpuResource.closeAll(patternUpperBuffer, patternSumsBuffer, patternObservedBuffer, patternCompactBuffer);
 	}
 
 	@Override
@@ -796,17 +759,15 @@ final class JoclGpuContext implements GpuContext {
 			return;
 		}
 		closed = true;
-		releaseResidualBuffers();
-		releaseResidualProgram();
-		releasePatternResources();
-		releaseProgramAndKernel();
-		if (inputABuffer != null) clReleaseMemObject(inputABuffer);
-		if (inputBBuffer != null) clReleaseMemObject(inputBBuffer);
-		if (outputBuffer != null) clReleaseMemObject(outputBuffer);
-		inputABuffer = inputBBuffer = outputBuffer = null;
-		if (queue != null) clReleaseCommandQueue(queue);
-		if (context != null) clReleaseContext(context);
-		queue = null;
-		context = null;
+		try {
+			GpuResource.closeAll(this::releaseResidualBuffers, this::releaseResidualProgram,
+				this::releasePatternResources, this::releaseProgramAndKernel,
+				inputABuffer, inputBBuffer, outputBuffer,
+				() -> { if (queue != null) JoclGpuBackend.check(clReleaseCommandQueue(queue), "clReleaseCommandQueue"); },
+				() -> { if (context != null) JoclGpuBackend.check(clReleaseContext(context), "clReleaseContext"); });
+		} finally {
+			queue = null;
+			context = null;
+		}
 	}
 }

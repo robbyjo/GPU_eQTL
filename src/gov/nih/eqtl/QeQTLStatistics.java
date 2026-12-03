@@ -46,6 +46,19 @@ public final class QeQTLStatistics {
         return absolute > 1 ? Math.copySign(1.0, correlation) : correlation;
     }
 
+    /** The four-decimal output format must preserve infinities and values outside long range. */
+    static double roundForOutput(double value) {
+        double scaled = value * 10000;
+        if (!(Math.abs(scaled) < 0x1p63)) return value;
+        return Math.round(scaled) / 10000.0;
+    }
+
+    /** Version 1 clipped infinite statistics when converting a simplified result to a long. */
+    public static int outputFormatVersion(boolean simplify, boolean rSquaredOnly) {
+        if (!simplify) return 0;
+        return rSquaredOnly ? 1 : 2;
+    }
+
     public static Result calculate(double correlation, double expressionStandardDeviation,
         double genotypeStandardDeviation, int errorDegreesOfFreedom, int degreesOfFreedomOffset) {
         double rSquared = correlation * correlation;

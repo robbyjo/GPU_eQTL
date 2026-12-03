@@ -24,7 +24,7 @@ public final class QSetTestEngine {
     private static final String AUDIT = "Set_ID\tRequested\tAbsent\tFrequency_excluded\tIncluded\tStatus\tIncluded_variant_IDs\tDefinition_signature\tMethod\tTrait_ID\tN\tSample_mask\tPattern_monomorphic_or_no_calls\tNull_model";
 
     public static String validate(QMatrixRowSource traits,int[] columns,double[][] design,QeQTLAnalysisConfig config) throws Exception {
-        Set<String> patterns = new HashSet<>();
+        Map<BitSet,Boolean> estimableMasks = new HashMap<>();
         MessageDigest content = MessageDigest.getInstance("SHA-256");
         var bits = java.nio.ByteBuffer.allocate(8);
         int skipped = 0, count = 0;
@@ -36,10 +36,12 @@ public final class QSetTestEngine {
                 int[] observed = QSetTraitModel.observed(block.values()[0]);
                 if (observed.length != columns.length && config.getTraitMissingPolicy() != QMissingValuePolicy.PATTERN)
                     throw new IllegalArgumentException("Unfilled trait requires --trait-missing pattern");
-                patterns.add(Arrays.toString(observed));
-                if (patterns.size() > config.getMaximumTraitPatterns())
+                BitSet mask = new BitSet(columns.length);
+                for (int sample : observed) mask.set(sample);
+                boolean fullRankWithDf = estimableMasks.computeIfAbsent(mask, k -> estimable(design,observed));
+                if (estimableMasks.size() > config.getMaximumTraitPatterns())
                     throw new IllegalArgumentException("Set tests exceed --max-trait-patterns; select an explicit larger limit");
-                if (!estimable(design,observed)) {
+                if (!fullRankWithDf) {
                     if (!config.getSkipUnestimableTraits()) throw new IllegalArgumentException(
                         "Unestimable set trait mask (rank/DF): "+block.rowIds()[0]+" N="+observed.length);
                     skipped++;
@@ -48,7 +50,7 @@ public final class QSetTestEngine {
             }
         }
         config.getSkatOMethod(); config.getSkatORelativeTolerance(); config.getSkatOMaxEvaluations();
-        System.out.println("Set null preflight: traits="+count+"; exact sample masks="+patterns.size()+"; unestimable="+skipped);
+        System.out.println("Set null preflight: traits="+count+"; exact sample masks="+estimableMasks.size()+"; unestimable="+skipped);
         return HexFormat.of().formatHex(content.digest());
     }
     private static boolean estimable(double[][] design,int[] samples) {
@@ -62,7 +64,7 @@ public final class QSetTestEngine {
         String traitContent = validate(traits,traitColumns,design,config);
         int setSize = options.setBlockSize() == 0 ? QSetTestRunner.recommendSetBlockSize(definitions,
             variantColumns.length,options.method(),Runtime.getRuntime().maxMemory()/(mixed == null ? 1 : 3)).blockSize() : options.setBlockSize();
-        int setBlocks = (definitions.sets().size()+setSize-1)/setSize;
+        int setBlocks = QSetTestRunner.setBlockCount(definitions.sets().size(),setSize);
         int traitCount = Math.toIntExact(traits.metadata().rowCount());
         String sourceStamp = QSetTestRunner.signature(variants,variantColumns,traits,traitColumns,design,definitions,options,setSize);
         QSetModelSourceStamp modelStamps = new QSetModelSourceStamp();
@@ -105,7 +107,9 @@ public final class QSetTestEngine {
                     for (int tile = 0; tile < setBlocks; tile++) {
                         int part = trait*setBlocks+tile;
                         if (checkpoint.isComplete(part)) continue;
-                        QVariantSetTable table = definitions.subset(tile*setSize,Math.min(definitions.sets().size(),(tile+1)*setSize));
+                        int firstSet = tile*setSize;
+                        int length = Math.min(setSize,definitions.sets().size()-firstSet);
+                        QVariantSetTable table = definitions.subset(firstSet,firstSet+length);
                         Map<String,Variant> selected = new LinkedHashMap<>();
                         if (model != null) for (Variant variant : QSetTestRunner.loadSelectedVariants(variants,variantColumns,table,options.traitBlockRows()))
                             selected.put(variant.id(),variant);

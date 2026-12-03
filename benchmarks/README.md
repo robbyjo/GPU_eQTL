@@ -52,3 +52,21 @@ This isolates small-family rotation plus its result allocation. It excludes
 input parsing, geometry creation, REML, association products, checkpointing and
 cache I/O, and does not predict whole-cohort runtime. Mixed large/small blocks,
 missing masks and the native/portable paths have separate vector-reference tests.
+
+# Checkpoint assembly
+
+The checkpoint benchmark times final assembly with loose or packed synthetic
+parts. Run zero warms the JVM. Every repetition compares the output bytes with
+an independently constructed result, including row order and line endings.
+
+```sh
+mkdir -p /tmp/assembly-classes
+javac --release 17 -d /tmp/assembly-classes \
+  src/gov/nih/eqtl/QAnalysisCheckpoint.java src/gov/nih/eqtl/QCheckpointArchive.java \
+  benchmarks/gov/nih/eqtl/CheckpointAssemblyBenchmark.java
+java -Xmx256m -cp /tmp/assembly-classes gov.nih.eqtl.CheckpointAssemblyBenchmark \
+  "$(mktemp -d)" 256 5 true
+```
+
+Use `false` for loose parts. Use a fresh directory per invocation and compile
+the same harness against each revision when comparing assembly times.

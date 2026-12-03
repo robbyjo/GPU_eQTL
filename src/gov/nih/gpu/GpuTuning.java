@@ -36,8 +36,9 @@ public final class GpuTuning {
 
         long paddedSamples = roundUp(sampleCount, GpuRuntime.DEFAULT_ALIGNMENT);
         long matrixLimit = Math.min(roundUp(snpCount, KERNEL_TILE), roundUp(traitCount, KERNEL_TILE));
-        long candidate = Math.min(matrixLimit, (long) Math.sqrt(Integer.MAX_VALUE));
-        String limitingDevice = devices.get(0).getName();
+        long arrayLimit = Integer.MAX_VALUE / paddedSamples;
+        long candidate = Math.min(matrixLimit, Math.min(arrayLimit, floorSqrt(Integer.MAX_VALUE)));
+        String limitingDevice = candidate == arrayLimit ? "JVM input array length" : devices.get(0).getName();
 
         for (GpuDevice device : devices) {
             long totalBytes = device.getGlobalMemoryBytes();
@@ -97,11 +98,12 @@ public final class GpuTuning {
 		long outputBudget = Math.min(CPU_TARGET_OUTPUT_ALLOCATION,
 			Math.max(16L * MIB, availableHeapBytes / 4));
 		long outputLimit = floorSqrt(outputBudget / precision.bytes());
-		long usableElements = Math.max(1, (availableHeapBytes * 3 / 4) / precision.bytes());
+		long usableElements = Math.max(1, (availableHeapBytes - availableHeapBytes / 4) / precision.bytes());
 		long totalLimit = (long) Math.floor(Math.sqrt((double) paddedSamples * paddedSamples
 			+ usableElements) - paddedSamples);
-		long candidate = Math.min(matrixLimit, Math.min(outputLimit, totalLimit));
-		String limiter = candidate == matrixLimit ? "matrix dimensions"
+		long arrayLimit = Integer.MAX_VALUE / paddedSamples;
+		long candidate = Math.min(Math.min(matrixLimit, arrayLimit), Math.min(outputLimit, totalLimit));
+		String limiter = candidate == arrayLimit ? "JVM input array length" : candidate == matrixLimit ? "matrix dimensions"
 			: candidate == outputLimit ? "CPU result-tile target" : "available JVM heap";
 		long desiredJobs = Math.min((long) snpCount, 2L);
 		long concurrencyLimit = (snpCount + desiredJobs - 1) / desiredJobs;

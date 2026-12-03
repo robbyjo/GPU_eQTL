@@ -27,7 +27,7 @@ final class QCheckpointArchive {
     static QCheckpointArchive openIfPresent(Path directory, String signature, int count) throws IOException {
         Path path = directory.resolve(NAME);
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return null;
-        return new QCheckpointArchive(path, signature, count, validate(path, signature, count));
+        return new QCheckpointArchive(path, signature, count, validate(path, signature, count, null));
     }
 
     boolean contains(int block) { return hashes.containsKey(block) && Files.isRegularFile(path); }
@@ -45,8 +45,9 @@ final class QCheckpointArchive {
         } catch (Throwable error) { zip.close(); throw error; }
     }
 
-    void verify() throws IOException {
-        if (!hashes.equals(validate(path, signature, count)))
+    void copyVerifiedParts(Path directory, OutputStream destination) throws IOException {
+        for (int block = 0; block < count; block++) verifyLoosePart(directory, block);
+        if (!hashes.equals(validate(path, signature, count, destination)))
             throw new IOException("Packed checkpoint changed while open: " + path);
     }
 
@@ -69,7 +70,7 @@ final class QCheckpointArchive {
             try {
                 write(temporary, directory, signature, count);
                 try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) { channel.force(true); }
-                Map<Integer, String> hashes = validate(temporary, signature, count);
+                Map<Integer, String> hashes = validate(temporary, signature, count, null);
                 Path published = directory.resolve(NAME);
                 // The pooled caller owns the checkpoint lock. Publish before removing any source part.
                 try { Files.move(temporary, published, StandardCopyOption.ATOMIC_MOVE); }
@@ -112,7 +113,7 @@ final class QCheckpointArchive {
         }
     }
 
-    private static Map<Integer, String> validate(Path path, String signature, int count) throws IOException {
+    private static Map<Integer, String> validate(Path path, String signature, int count, OutputStream copy) throws IOException {
         requireRegular(path);
         try (ZipFile zip = new ZipFile(path.toFile())) {
             Set<String> names = new HashSet<>();
@@ -139,7 +140,7 @@ final class QCheckpointArchive {
                     throw new IOException("Invalid packed checkpoint part: " + block);
                 CRC32 crc = new CRC32(); String actual;
                 try (InputStream raw = zip.getInputStream(entry); CheckedInputStream in = new CheckedInputStream(raw, crc)) {
-                    actual = hash(in, null);
+                    actual = hash(in, copy);
                 }
                 if (!expected.equals(actual) || crc.getValue() != entry.getCrc())
                     throw new IOException("Packed checkpoint part checksum mismatch: " + block);

@@ -117,6 +117,155 @@ class QMixedModelTest {
                 new String[]{"x"},null,"none",Double.NaN,0,true,16,1,"csv");
         }
     }
+    @Test void preprocessedVariantCachePreservesMixedSampleOrder(@TempDir Path root) throws Exception {
+        Data d = data();
+        int n = d.ids().length;
+        StringBuilder header = new StringBuilder("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT");
+        StringBuilder row = new StringBuilder("1\t100\t.\tA\tG\t.\tPASS\t.\tGT");
+        double[] dosage = new double[n];
+        int[] sourceOrder = new int[n], traitOrder = new int[n];
+        String[] calls = {"0/0", "0/1", "1/1"};
+        for (int i = n - 1; i >= 0; i--) {
+            sourceOrder[i] = n - 1 - i;
+            traitOrder[i] = i;
+            dosage[i] = Math.round(d.g()[i]);
+            header.append('\t').append(d.ids()[i]);
+            row.append('\t').append(calls[(int)dosage[i]]);
+        }
+        Path g = root.resolve("g.vcf"), y = root.resolve("y.csv"), output = root.resolve("cold.csv");
+        Files.writeString(g, "##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n"
+            + "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n" + header + "\n" + row + "\n");
+        Files.writeString(y, "ID," + String.join(",",d.ids()) + "\ny,"
+            + String.join(",",Arrays.stream(d.y()).mapToObj(Double::toString).toList()) + "\n");
+        var config = new QeQTLAnalysisConfig(Map.ofEntries(
+            Map.entry("genotype_file",g.toString()), Map.entry("genotype_format","vcf"),
+            Map.entry("expression_file",y.toString()), Map.entry("output_file",output.toString()),
+            Map.entry("covariate_file",ROOT.resolve("data.csv").toAbsolutePath().toString()),
+            Map.entry("genotype_id_column","id"), Map.entry("expression_id_column","id"),
+            Map.entry("covariate_fixed","x"), Map.entry("covariate_random","group"),
+            Map.entry("mixed_model","score"), Map.entry("cache_dir",root.resolve("cache").toString()),
+            Map.entry("keep_checkpoints","true")));
+        try {
+            QeQTLAnalysis.profiler = new QeQTLProfiler(false);
+            QeQTLAnalysis.gpuPrecision = GpuPrecision.FP64;
+            QeQTLAnalysis.mContexts = null;
+            QeQTLAnalysis.config = config;
+            runVariant(config);
+            byte[] expected = Files.readAllBytes(output);
+            var lines = Files.readAllLines(output);
+            assertEquals(2,lines.size());
+            assertTrue(lines.get(1).startsWith("\"1:100:A:G\",\"y\"," + n + ",1.0,"));
+            var state = model("group","residual").fitNull(d.y());
+            double[] centered = state.center(dosage);
+            var scalar = state.score(centered,state.project(centered));
+            assertEquals(scalar.beta(),Double.parseDouble(lines.get(1).split(",")[4]),1e-10);
+            assertEquals(scalar.log10P(),Double.parseDouble(lines.get(1).split(",")[7]),1e-10);
+
+            var preprocess = new QeQTLAnalysisConfig(config.asMap());
+            Path preprocessOutput = root.resolve("preprocess.csv");
+            preprocess.set("output_file",preprocessOutput.toString());
+            preprocess.set("preprocess_only","true");
+            QeQTLAnalysis.config = preprocess;
+            runVariant(preprocess);
+            assertFalse(Files.exists(preprocessOutput));
+            Path raw;
+            try (var paths = Files.list(root.resolve("cache/aligned-raw"))) {
+                raw = paths.filter(p -> p.toString().endsWith(".qraw")).findFirst().orElseThrow();
+            }
+            QeQTLAnalysis.config = config;
+            config.set("resume","true");
+            runVariant(config);
+            assertArrayEquals(expected,Files.readAllBytes(output));
+            Path warm = root.resolve("warm.csv");
+            config.set("resume","false");
+            config.set("output_file",warm.toString());
+            runVariant(config);
+            assertArrayEquals(expected,Files.readAllBytes(warm));
+
+            byte[] originalRaw = Files.readAllBytes(raw);
+            Files.write(raw,new byte[]{0});
+            config.set("resume","true");
+            assertThrows(java.io.IOException.class,() -> runVariant(config));
+            config.set("rebuild_cache","true");
+            runVariant(config);
+            assertArrayEquals(originalRaw,Files.readAllBytes(raw));
+            assertArrayEquals(expected,Files.readAllBytes(warm));
+            config.set("rebuild_cache","false");
+
+            Path old = root.resolve("old-checkpoint");
+            config.set("checkpoint_dir",old.toString());
+            config.set("resume","true");
+            String oldSignature = QMixedModelRunner.signature(config,sourceOrder,traitOrder,QMixedModelRunner.execution(null));
+            QAnalysisCheckpoint.open(old,oldSignature,1,false,true).writeBlock(0,w -> w.write("stale row\n"));
+            assertThrows(java.io.IOException.class,() -> runVariant(config));
+            assertArrayEquals(expected,Files.readAllBytes(warm));
+
+            // A neighboring index is a scientific input to a region query even when the user
+            // omitted --variant-index. Two valid index layouts select the same fixture row.
+            config.set("regions","1:95-105");
+            config.set("checkpoint_dir",root.resolve("region-checkpoint").toString());
+            config.set("resume","false");
+            htsjdk.tribble.index.IndexFactory.createLinearIndex(g,new htsjdk.variant.vcf.VCFCodec(),128)
+                .writeBasedOnFeaturePath(g);
+            runVariant(config);
+            assertArrayEquals(expected,Files.readAllBytes(warm));
+            config.set("resume","true");
+            runVariant(config);
+            assertNull(config.getVariantIndexFilename(), "Inference must not modify the caller's configuration");
+            htsjdk.tribble.index.IndexFactory.createLinearIndex(g,new htsjdk.variant.vcf.VCFCodec(),256)
+                .writeBasedOnFeaturePath(g);
+            var changedIndex = assertThrows(java.io.IOException.class,() -> runVariant(config));
+            assertTrue(changedIndex.getMessage().contains("Checkpoint does not match this analysis"));
+            assertArrayEquals(expected,Files.readAllBytes(warm));
+        } finally {
+            QeQTLAnalysis.config = null;
+            QeQTLAnalysis.mContexts = null;
+        }
+    }
+
+    @Test void identityOrderMixedScoreRejectsCheckpointThatCountedHalfCalls(@TempDir Path root) throws Exception {
+        Data d=data();
+        Path g=root.resolve("g.vcf"), y=root.resolve("y.csv"), output=root.resolve("out.csv"), cp=root.resolve("cp");
+        String[] gt={"0/0","0/1","1/1"};
+        double[] dosage=Arrays.stream(d.g()).mapToLong(Math::round).asDoubleStream().toArray();
+        String[] calls=Arrays.stream(dosage).mapToObj(v -> gt[(int)v]).toArray(String[]::new);
+        calls[0]="./1";
+        dosage[0]=0;
+        Files.writeString(g,"##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n"
+            +"##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n"
+            +"#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t"+String.join("\t",d.ids())
+            +"\n1\t100\t.\tA\tG\t.\tPASS\t.\tGT\t"+String.join("\t",calls)+"\n");
+        Files.writeString(y,"ID,"+String.join(",",d.ids())+"\ny,"
+            +String.join(",",Arrays.stream(d.y()).mapToObj(Double::toString).toList())+"\n");
+        var config=QeQTLCommandLine.parse(new String[]{"--genotype",g.toString(),"--genotype-format","vcf",
+            "--expression",y.toString(),"--output",output.toString(),"--covariates",ROOT.resolve("data.csv").toAbsolutePath().toString(),
+            "--genotype-id-column","id","--expression-id-column","id","--fixed-covariates","x","--random-covariates","group",
+            "--predictor-missing","zero","--cache-dir",root.resolve("cache").toString(),"--checkpoint-dir",cp.toString(),"--keep-checkpoints"}).config();
+        int[] identity=java.util.stream.IntStream.range(0,dosage.length).toArray();
+        String old=QMixedModelRunner.signature(config,identity,identity,QMixedModelRunner.execution(null));
+        try {
+            QeQTLAnalysis.config=config; QeQTLAnalysis.mContexts=null;
+            QeQTLAnalysis.gpuPrecision=GpuPrecision.FP64; QeQTLAnalysis.profiler=new QeQTLProfiler(false);
+            QAnalysisCheckpoint.open(cp,old,1,false,true).writeBlock(0,w -> w.write("obsolete\n"));
+            config.set("resume","true");
+            var mismatch=assertThrows(java.io.IOException.class,()->runVariant(config));
+            assertTrue(mismatch.getMessage().contains("Checkpoint does not match this analysis"));
+            assertFalse(Files.exists(output));
+            config.set("checkpoint_dir",root.resolve("fresh").toString());
+            runVariant(config);
+            var state=model("group","residual").fitNull(d.y());
+            double[] centered=state.center(dosage);
+            var expected=state.score(centered,state.project(centered));
+            String[] row=Files.readAllLines(output).get(1).split(",");
+            assertEquals(expected.beta(),Double.parseDouble(row[4]),1e-10);
+            assertEquals(expected.log10P(),Double.parseDouble(row[7]),1e-10);
+        } finally { QeQTLAnalysis.config=null; QeQTLAnalysis.mContexts=null; }
+    }
+
+    private static void runVariant(QeQTLAnalysisConfig config) throws Exception {
+        QeQTLAnalysis.runMatrixAnalysis(new QeQTLAnalysis(),config.getGenotypeFilename(),config.getExpressionFilename(),
+            config.getCovariateFilename(),new String[]{"x"},null,"none",Double.NaN,0,true,16,1,"vcf");
+    }
     @Test void failedFitAndInvalidModeCannotProduceResults() throws Exception {
         Data d = data(); var m = model("combined","residual");
         assertThrows(IllegalArgumentException.class,()->m.fitNull(new double[d.y().length]));

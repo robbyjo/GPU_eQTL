@@ -9,6 +9,7 @@ package gov.nih.eqtl;
 
 import static gov.nih.gpu.GpuRuntime.DEFAULT_ALIGNMENT;
 import static gov.nih.utils.QStringUtils.sLn;
+import static gov.nih.utils.QStringUtils.csvField;
 
 import java.io.IOException;
 import java.io.Writer;
@@ -317,27 +318,27 @@ final class QGenotypeOuterPatternJob implements Runnable {
     private void appendResult(StringBuilder output, int variant, int trait,
         PreparedBlock traitBlock, QTraitPatternModelSet.Model model,
         double genotypeSd, double correlation, double traitScale) {
-        QeQTLStatistics.Result result = QeQTLStatistics.calculate(correlation,
-            traitBlock.standardDeviations()[trait] * traitScale, genotypeSd,
-            model.errorDegreesOfFreedom, degreesOfFreedomOffset);
-        double rSquared = result.rSquared();
+        double rSquared = correlation * correlation;
         if (!QeQTLAnalysis.rsqOnly) {
+            QeQTLStatistics.Result result = QeQTLStatistics.calculate(correlation,
+                traitBlock.standardDeviations()[trait] * traitScale, genotypeSd,
+                model.errorDegreesOfFreedom, degreesOfFreedomOffset);
             double effect = result.effect();
             double t = result.tStatistic();
             double p = result.log10P();
             if (QeQTLAnalysis.simplifyResult) {
-                rSquared = Math.round(rSquared * 10000) / 10000.0;
-                effect = Math.round(effect * 10000) / 10000.0;
-                t = Math.copySign(Math.round(Math.abs(t) * 10000) / 10000.0, correlation);
-                p = Math.round(p * 10000) / 10000.0;
+                rSquared = QeQTLStatistics.roundForOutput(rSquared);
+                effect = QeQTLStatistics.roundForOutput(effect);
+                t = Math.copySign(QeQTLStatistics.roundForOutput(Math.abs(t)), correlation);
+                p = QeQTLStatistics.roundForOutput(p);
             }
-            output.append(genotype.rowIds()[variant]).append(',').append(traitBlock.rowIds()[trait])
+            output.append(csvField(genotype.rowIds()[variant])).append(',').append(csvField(traitBlock.rowIds()[trait]))
                 .append(',').append(rSquared).append(',').append(effect).append(',').append(t)
                 .append(',').append(p);
         } else {
             if (QeQTLAnalysis.simplifyResult)
-                rSquared = Math.round(rSquared * 10000) / 10000.0;
-            output.append(genotype.rowIds()[variant]).append(',').append(traitBlock.rowIds()[trait])
+                rSquared = QeQTLStatistics.roundForOutput(rSquared);
+            output.append(csvField(genotype.rowIds()[variant])).append(',').append(csvField(traitBlock.rowIds()[trait]))
                 .append(',').append(rSquared).append(correlation < 0 ? ",-" : ",+");
         }
         output.append(',').append(model.observed.length).append(',')

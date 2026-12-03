@@ -112,6 +112,15 @@ covariance dependencies after fixed-effect projection fail explicitly.
 
 ## Shared nulls and restart integrity
 
+Pooled score, conditional selection and pooled SKAT use the same source-column
+order in their result signatures whether they read VCF/BCF or its aligned raw
+cache. For VCF dosage (DS) input where alignment changes the relative order of
+selected samples, use fresh results and checkpoints when upgrading from v1.9.4
+or earlier. Rounding of dosage sums in the earlier reader could change a variant
+at a frequency threshold. Recompute conditional cis results from those inputs
+before importing them into a trans scan. Compatible predictor-independent nulls
+can still be reused.
+
 Use distinct output/checkpoint paths for chromosome jobs and the same explicit
 `--mixed-null-cache-dir` to share compatible nulls. By default this directory is
 the output's cache directory plus `pooled-nulls`. Each immutable null has a

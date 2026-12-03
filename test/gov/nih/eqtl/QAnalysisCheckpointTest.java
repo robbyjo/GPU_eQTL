@@ -31,6 +31,22 @@ class QAnalysisCheckpointTest {
     }
 
     @Test
+    void encoderCloseFailureCannotCommitOrReplaceAPart(@TempDir Path directory) throws Exception {
+        QAnalysisCheckpoint checkpoint = QAnalysisCheckpoint.open(directory.resolve("cp"),
+            "signature", 2, false, true);
+        checkpoint.writeBlock(0, writer -> writer.write("original"));
+        // A trailing unmatched surrogate is held by the UTF-8 encoder until close.
+        for (int block = 0; block < 2; block++) {
+            int index = block;
+            assertThrows(IOException.class, () ->
+                checkpoint.writeBlock(index, writer -> writer.write("incomplete\uD800")));
+        }
+        assertTrue(checkpoint.isComplete(0));
+        assertFalse(checkpoint.isComplete(1));
+        assertEquals("original", Files.readString(checkpoint.directory().resolve("block-00000000.part")));
+    }
+
+    @Test
     void matchingCheckpointResumesAndMismatchedCheckpointStops(@TempDir Path directory) throws Exception {
         Path checkpointDirectory = directory.resolve("checkpoint");
         QAnalysisCheckpoint first = QAnalysisCheckpoint.open(checkpointDirectory,
