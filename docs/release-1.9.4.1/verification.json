@@ -1,0 +1,452 @@
+{
+  "version": "1.9.4.1",
+  "verified_utc": "2026-12-03T16:50:40.337930+00:00",
+  "audit_pr": {
+    "number": 75,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/75",
+    "base": "6dae4f9df859372111445c35e818a73e72ae3b34",
+    "head": "c44b2f3823c3b39421679bdff8b6321b52c94089",
+    "merged_commit": "edc8736042651be6efeeb16aa6897f2b53533b1a",
+    "verified_head_and_merge_tree": "2fdbb8952b27f3d8a8132d5ac0be5030642426d9",
+    "required_ci": [
+      {
+        "name": "Maven tests (Java 17)",
+        "head_sha": "c44b2f3823c3b39421679bdff8b6321b52c94089",
+        "conclusion": "success",
+        "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/47152370152/job/144417014103"
+      }
+    ]
+  },
+  "release_pr": {
+    "number": 76,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/76",
+    "base": "edc8736042651be6efeeb16aa6897f2b53533b1a",
+    "head": "a4655eb88672aebdc651e1bd68188dce0cccfac3",
+    "merged_commit": "ac480ad5fa1a87399b4790c936f560ee4290541e",
+    "verified_head_and_merge_tree": "aa1d6d3dfc11faf3ec0d31a9d467b1a8e28ddc63",
+    "required_ci": [
+      {
+        "name": "Maven tests (Java 17)",
+        "head_sha": "a4655eb88672aebdc651e1bd68188dce0cccfac3",
+        "conclusion": "success",
+        "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/47153999420/job/144422904780"
+      }
+    ]
+  },
+  "annotated_tag": {
+    "name": "v1.9.4.1",
+    "tag_object": "5f0964a44bb87059276373a64f9e2ece20a76f79",
+    "target_commit": "a4655eb88672aebdc651e1bd68188dce0cccfac3",
+    "merged_tree_matches_package": true
+  },
+  "package": {
+    "version": "1.9.4.1",
+    "source_commit": "a4655eb88672aebdc651e1bd68188dce0cccfac3",
+    "jar_bytes": 150913127,
+    "jar_sha256": "66745205d3db3e7db66a7855841e9f0fd0b09ca063d69a06c6788381fab89ab3",
+    "tests": {
+      "tests": 355,
+      "passed": 351,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 4
+    },
+    "maven_test_jvm": {
+      "java.version": "21.0.4",
+      "java.vendor": "Eclipse Adoptium"
+    },
+    "backend_smoke_jvm_version": "25",
+    "packaged_probe_jvm_version": "25",
+    "packaged_probe_log_sha256": "5b804ace869e46ade3849a02581ff640158ad67f69cdeb153515266967f787b8",
+    "packaged_license_files": 9,
+    "verified_native_file_count": 78,
+    "dependency_namespace_files": {
+      "org/jlinalg/": 1098,
+      "jdistlib/": 933
+    },
+    "bundled_openblas_platforms": [
+      "linux-arm64",
+      "linux-x86_64",
+      "macosx-arm64",
+      "macosx-x86_64",
+      "windows-x86_64"
+    ],
+    "source_class_files": 388,
+    "source_class_set_sha256": "13ca63bc6abf8724069cd611cd384e40c108c370faf9edd0a1a6dfc40f835585",
+    "engine_class_sha256": "ff5b3f2a1008d902c09a721f2b6ffb992c6c60652ae50a12db5320e420ee5f16",
+    "java_class_major": 61,
+    "manifest_clean": true,
+    "backend_smoke": true,
+    "cuda_jni_payloads": [
+      {
+        "entry": "lib/libJCudaDriver-12.6.0-linux-x86_64.so",
+        "bytes": 1201712,
+        "sha256": "fdc3b4b4fca4f0fab54ff12c0b4d6ad1c5e8d55015b4950834c705e5db301255",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCudaDriver-12.6.0-windows-x86_64.dll",
+        "bytes": 453120,
+        "sha256": "4499dbe4ff61e20950a7c57e246d2ac79e9c7449087bf4e522f384c0be576ae2",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCudaRuntime-12.6.0-linux-x86_64.so",
+        "bytes": 1037872,
+        "sha256": "710738a34ac2e1bc35879b55989b7f7661a36b0e821840399d16940a91d888e4",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCudaRuntime-12.6.0-windows-x86_64.dll",
+        "bytes": 477696,
+        "sha256": "83bdfb8d88a7bdf147162b72123842a1957b469984746770ced37ccd6975a8af",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJNvrtc-12.6.0-linux-x86_64.so",
+        "bytes": 88648,
+        "sha256": "1c5a7926684e5af45f6e1280bab41d50735500db2a61cd59f58ab3520e93960c",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JNvrtc-12.6.0-windows-x86_64.dll",
+        "bytes": 137728,
+        "sha256": "7475cc1b76fcb13fda6e8aa3343c3d9a067913051e781dc60b9805cfeaea38f5",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJNvPTXCompiler-12.6.0-linux-x86_64.so",
+        "bytes": 24063816,
+        "sha256": "6bce6925256b2456ab9521372a3a6ae76438488d0394dd467e32f3c0a32efa18",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JNvPTXCompiler-12.6.0-windows-x86_64.dll",
+        "bytes": 20139008,
+        "sha256": "493036fd54a6c8e0ba9cfd512fa0db4e5ec7549d1dfd484d390c61aff2af2442",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCublas-12.6.0-linux-x86_64.so",
+        "bytes": 232240,
+        "sha256": "12ea4fd8365a9378ae339e22f14cd404b0ea053ac73a38764dd93a7765779ea3",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCublas-12.6.0-windows-x86_64.dll",
+        "bytes": 256000,
+        "sha256": "505869eb22765ec8008281d6c769ce2f780f431f826eb807cc629a6edc5c462f",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCublas2-12.6.0-linux-x86_64.so",
+        "bytes": 1614384,
+        "sha256": "990b2129e540a7f93d0776799d48659dc85e4f7f5bfb6473d0c8369ef8126c32",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCublas2-12.6.0-windows-x86_64.dll",
+        "bytes": 897024,
+        "sha256": "b6b96ecd19889c90d95b7b4758ec4a267dbf6a38785b2f7ff1f701dff5cf7e46",
+        "x86_64_verified": true
+      }
+    ],
+    "executed_kernel_references": [
+      "automaticBackendFp32MatchesCpuReferenceWhenGpuIsPresent",
+      "automaticBackendMatchesCpuReferenceWhenFp64GpuIsPresent",
+      "cpuBackendFp32MatchesScalarReference",
+      "cpuBackendFp64MatchesScalarReference",
+      "cpuCompactPatternStatisticsMatchExplicitQr",
+      "cpuFp32ResidualizationMatchesScalarReference",
+      "cpuFp64ResidualizationMatchesScalarReference",
+      "cudaBackendFp32MatchesCpuReferenceWhenAvailable",
+      "cudaBackendMatchesCpuReferenceWhenAvailable",
+      "cudaCompactPatternStatisticsMatchExplicitQrWhenAvailable",
+      "cudaFp32ResidualizationMatchesCpuReferenceWhenAvailable",
+      "cudaFp64ResidualizationMatchesCpuReferenceWhenAvailable",
+      "openClBackendFp32MatchesCpuReferenceWhenAvailable",
+      "openClBackendMatchesCpuReferenceWhenAvailable",
+      "openClCompactPatternStatisticsMatchExplicitQrWhenAvailable",
+      "openClFp32ResidualizationMatchesCpuReferenceWhenAvailable",
+      "openClFp64ResidualizationMatchesCpuReferenceWhenAvailable",
+      "portableJavaCpuEngineMatchesScalarReference"
+    ],
+    "skipped_tests": [
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled"
+    ]
+  },
+  "packaged_tests": {
+    "tests": 355,
+    "passed": 351,
+    "failures": 0,
+    "errors": 0,
+    "optional_aborted": 4,
+    "version": "1.9.4.1",
+    "jar_sha256": "66745205d3db3e7db66a7855841e9f0fd0b09ca063d69a06c6788381fab89ab3",
+    "java_version": "25",
+    "java_vendor": "Oracle Corporation",
+    "production_classes_from_exact_release_jar": true,
+    "all_maven_case_outcomes_match": true
+  },
+  "qualification": {
+    "audit_source": "https://github.com/robbyjo/GPU_eQTL/blob/edc8736042651be6efeeb16aa6897f2b53533b1a/SESSION_HISTORY.md",
+    "linux_synthetic_microbenchmarks": {
+      "java": "OpenJDK 21.0.13.1",
+      "unit": "median milliseconds",
+      "checkpoint_assembly": {
+        "packed": [
+          82.319,
+          21.589
+        ],
+        "loose": [
+          19.68,
+          18.362
+        ]
+      },
+      "java_fp64_matrix_products": [
+        {
+          "dimensions": [
+            256,
+            256,
+            2048
+          ],
+          "baseline": 189.565,
+          "candidate": 162.936
+        },
+        {
+          "dimensions": [
+            512,
+            512,
+            1024
+          ],
+          "baseline": 427.518,
+          "candidate": 334.646
+        },
+        {
+          "dimensions": [
+            512,
+            512,
+            128
+          ],
+          "baseline": 40.836,
+          "candidate": 37.718
+        }
+      ],
+      "checkpoint_value_order": [
+        "baseline",
+        "candidate"
+      ],
+      "full_cohort_throughput_measured": false
+    },
+    "partial_gt_qc_fixture": {
+      "aligned_samples": 5,
+      "gt": [
+        "0/0",
+        "0/1",
+        "1/1",
+        "./1",
+        "0/."
+      ],
+      "qc_worker_counts": [
+        1,
+        3
+      ],
+      "qc_bytes_equal_across_workers": true,
+      "partial_variant": {
+        "1.9.4": {
+          "called_samples": 5,
+          "missing_samples": 0,
+          "allele_number": 10,
+          "effect_allele_count": 4.0,
+          "mac": 4.0
+        },
+        "1.9.4.1": {
+          "called_samples": 3,
+          "missing_samples": 2,
+          "allele_number": 6,
+          "effect_allele_count": 3.0,
+          "mac": 3.0,
+          "partial_gt_samples": 2
+        }
+      },
+      "complete_call_control": {
+        "called_samples": 5,
+        "missing_samples": 0
+      },
+      "vcf_sha256": "a8a315a898281b949c341bec474d2f851d1eacd4f31973a2f78d40c0c25eb7f1"
+    },
+    "gt_cross_version_compatibility": {
+      "aligned_samples": 48,
+      "official_v194_jar_sha256": "aedafb10baa8307abc10996d4a1662b2e3e692c69c3f43b10f53fbadeec2bcdb",
+      "pr75_audit_build_jar_sha256": "1ca36b6570c94d1464713bccb492aa7a00edac8f3fb4f0591c2aaca491c6817b",
+      "cases": {
+        "complete": {
+          "called_samples": 48,
+          "missing_samples": 0,
+          "partial_gt_samples": 0,
+          "prior_AC": 48,
+          "prior_AN": 96,
+          "current_AC": 48,
+          "current_AN": 96,
+          "raw_cache_reused": true,
+          "raw_cache_count": 1,
+          "prior_raw_untouched": true,
+          "prior_prepared_cache_bytes_and_mtimes_preserved": true,
+          "fixed": {
+            "resume_success": true,
+            "unchanged_part_bytes_and_mtimes": true,
+            "prepared_genotype_and_trait_cache_reused": true,
+            "prior_output_exact_sha256": "fd6590366e9ffea92d736e44f5873e4cb45ebfdada47e596703fdd2f23c23040"
+          },
+          "mixed": {
+            "resume_success": true,
+            "unchanged_part_bytes_and_mtimes": true,
+            "prior_output_exact_sha256": "4addb9c726e86b100571629594b1d4a2c7d5f4168b6f675bed922eefd465aee1"
+          }
+        },
+        "partial": {
+          "called_samples": 46,
+          "missing_samples": 2,
+          "partial_gt_samples": 2,
+          "prior_AC": 48,
+          "prior_AN": 96,
+          "current_AC": 47,
+          "current_AN": 92,
+          "raw_cache_reused": false,
+          "raw_cache_count": 2,
+          "prior_raw_untouched": true,
+          "prior_prepared_cache_bytes_and_mtimes_preserved": true,
+          "fixed": {
+            "old_resume_rejected": true,
+            "old_output_preserved": true,
+            "old_part_hashes_and_mtimes_preserved": true,
+            "new_affected_row_differs": true,
+            "unaffected_row_exact_match": true,
+            "corrected_sha256": "0811a0d1b56902040aa647639878cabae6ce438031be4556129babddb0539bb7",
+            "independent_scalar_R2": 0.014535108992595415
+          },
+          "mixed": {
+            "old_resume_rejected": true,
+            "old_output_preserved": true,
+            "old_part_hashes_and_mtimes_preserved": true,
+            "new_affected_row_differs": true,
+            "unaffected_row_exact_match": true,
+            "corrected_sha256": "dea99dfec724f1abc88e4fb6558d80832e8a0e79e1d78a46d42bf5ad36379304"
+          }
+        }
+      }
+    },
+    "superseded_preliminary_jar": {
+      "source_commit": "d8812e5b4e17e40a3bf6320ad822bceac8db4b03",
+      "jar_sha256": "ea6d5113f61199a2fb5090a37950378cdaa921109349d43417f6cb084a2dc33b",
+      "preliminary_test_outcomes": {
+        "source": {
+          "tests": 355,
+          "skipped": 4,
+          "failures": 0,
+          "errors": 0,
+          "passed": 351
+        },
+        "exact_jar": {
+          "tests": 355,
+          "skipped": 4,
+          "failures": 1,
+          "errors": 0,
+          "passed": 350
+        }
+      },
+      "failed_case": "QVariantPreprocessOnlyTest.rejectsOverlappingReportsAndInputsBeforeWritingQc",
+      "reason": "An earlier test left the shared profiler null; the exact-JAR test order exposed the isolation error.",
+      "corrected_in_source_commit": "a4655eb88672aebdc651e1bd68188dce0cccfac3",
+      "correction": "The tests now initialize or restore profiler state.",
+      "final_exact_jar_evidence": "packaged_tests"
+    },
+    "pr75_source_validation": {
+      "universal_maven": {
+        "tests": 355,
+        "passed": 351,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 4
+      },
+      "mixed_model_R_reference": {
+        "fits": 6,
+        "max_absolute_statistic_or_loglik_error": 3.4753732003345306e-08
+      },
+      "windows_onemkl_evaluation_tests": {
+        "tests": 26,
+        "passed": 26,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    }
+  },
+  "release": {
+    "id": 468052347,
+    "url": "https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.1",
+    "published_at": "2026-12-03T16:49:43Z",
+    "draft": false,
+    "prerelease": false,
+    "latest_stable_verified": true,
+    "all_three_public_download_hashes_match": true,
+    "assets": [
+      {
+        "name": "gpu-eqtl-1.9.4.1-universal.jar",
+        "size": 150913127,
+        "digest": "sha256:66745205d3db3e7db66a7855841e9f0fd0b09ca063d69a06c6788381fab89ab3",
+        "browser_download_url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.1/gpu-eqtl-1.9.4.1-universal.jar"
+      },
+      {
+        "name": "RELEASE-MANIFEST.txt",
+        "size": 401,
+        "digest": "sha256:c08b41b705992b11a507a7418e2cc3a2589c46216d132968f173029debadfb2d",
+        "browser_download_url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.1/RELEASE-MANIFEST.txt"
+      },
+      {
+        "name": "SHA256SUMS",
+        "size": 97,
+        "digest": "sha256:42f23480b095843c2dfbdafc3369cc703f75b9bedbb763d1d9d289c90e43d69b",
+        "browser_download_url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.1/SHA256SUMS"
+      }
+    ]
+  },
+  "website": {
+    "files": [
+      {
+        "file": "index.html",
+        "url": "https://robbyjo.github.io/GPU_eQTL/index.html",
+        "public_sha256": "38a2b3f13361a23b97018e29ed10e39ccd2d78144dd3bfd21cfc7529bdbb1468",
+        "matches_release_source_after_line_ending_normalization": true
+      },
+      {
+        "file": "site.css",
+        "url": "https://robbyjo.github.io/GPU_eQTL/site.css",
+        "public_sha256": "1af12a35a9f138116433ccb989fc3893993cf8f6682a9e9c374e3261e23306e3",
+        "matches_release_source_after_line_ending_normalization": true
+      },
+      {
+        "file": "site.js",
+        "url": "https://robbyjo.github.io/GPU_eQTL/site.js",
+        "public_sha256": "f71c959eec00d603e10ced21cab3b8867f54a36600cb64657b7d7b95faf7b536",
+        "matches_release_source_after_line_ending_normalization": true
+      },
+      {
+        "file": "updates.html",
+        "url": "https://robbyjo.github.io/GPU_eQTL/updates.html",
+        "public_sha256": "d74ecd79cbd11a34fa034b676a77e6e922a80c96a19a35232d0bd95d446ec1db",
+        "matches_release_source_after_line_ending_normalization": true
+      }
+    ]
+  },
+  "hardware": {
+    "context": "PR75 source validation",
+    "device": "NVIDIA GeForce RTX 2080",
+    "cuda_driver_api": "13.5",
+    "opencl_driver": "621.47",
+    "multi_gpu_qualification": false
+  }
+}

@@ -29,3 +29,5 @@ A 48-sample upgrade test resumed v1.9.4 fixed-effect and legacy mixed checkpoint
 On synthetic Linux inputs, packed checkpoint assembly fell from 82.3 to 21.6 ms median. Two larger portable-Java FP64 matrix products fell from 190 to 163 ms and 428 to 335 ms, with identical output cells. These measurements cover the tested kernels and assembly phase. Full-cohort throughput and fresh multi-GPU qualification remain unmeasured. The universal JAR targets Java 17 and bundles OpenBLAS. Download it with `SHA256SUMS` and `RELEASE-MANIFEST.txt`.
 
 [Reviewed source changes](https://github.com/robbyjo/GPU_eQTL/pull/75) · [User guide](https://github.com/robbyjo/GPU_eQTL/blob/v1.9.4.1/docs/USER_GUIDE.md)
+
+The [public verification record](https://robbyjo.github.io/GPU_eQTL/release-1.9.4.1/verification.json) lists both protected source checks, the individual package gates and the three public download digests.
