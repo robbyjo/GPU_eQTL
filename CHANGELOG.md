@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.4.1](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.1) — 2026-12-03
+
+- Correct partially missing GT calls, aligned mixed-model predictor ordering, reordered VCF dosage sums, rare-table HWE, empty region inputs and extreme set block sizes.
+- Correct full-statistic output and CSV quoting. Protect cache and checkpoint publication, active writers and analysis inputs. Improve portable FP64 matrix products and checkpoint assembly.
+- Use the [rerun table](docs/RELEASE_NOTES_1.9.4.1.md#which-associations-to-rerun) to decide which associations, QC reports and downstream analyses to regenerate.
+
 ## [1.9.4](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4) — 2026-12-02
 
 - Publish raw-cache/index candidates only after resource close succeeds; failed builds/rebuilds retain canonical state. Cache bytes and signatures are unchanged.
