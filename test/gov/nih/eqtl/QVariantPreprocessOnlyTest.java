@@ -14,10 +14,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class QVariantPreprocessOnlyTest {
+    private final QeQTLProfiler previousProfiler = QeQTLAnalysis.profiler;
+
+    @BeforeEach void initializeProfiler() {
+        QeQTLAnalysis.profiler = new QeQTLProfiler(false);
+    }
+
+    @AfterEach void restoreProfiler() {
+        QeQTLAnalysis.profiler = previousProfiler;
+    }
+
     @Test
     void rejectsOverlappingReportsAndInputsBeforeWritingQc(@TempDir Path directory) throws Exception {
         Path genotype = Files.copy(Path.of("test/resources/variant-reference/genotype.vcf"), directory.resolve("g.vcf"));
@@ -57,7 +69,6 @@ class QVariantPreprocessOnlyTest {
         values.put("trait_missing", "error");
         values.put("variant_qc_output", directory.resolve("variants.tsv").toString());
         QeQTLAnalysis.config = new QeQTLAnalysisConfig(values);
-        QeQTLAnalysis.profiler = new QeQTLProfiler(false);
 
         IOException error = assertThrows(IOException.class,
             () -> QeQTLAnalysis.runMatrixAnalysis(new QeQTLAnalysis(), genotype.toString(),
@@ -92,7 +103,6 @@ class QVariantPreprocessOnlyTest {
         values.put("missingness_qc_output", missingness.toString());
         values.put("genotype_block_rows", "2");
         QeQTLAnalysis.config = new QeQTLAnalysisConfig(values);
-        QeQTLAnalysis.profiler = new QeQTLProfiler(false);
 
         QeQTLAnalysis.runMatrixAnalysis(new QeQTLAnalysis(), genotype.toString(),
             expression.toString(), null, null, null, "none", Double.NaN, 0,
@@ -152,7 +162,6 @@ class QVariantPreprocessOnlyTest {
         values.put("missingness_qc_output", missingness.toString());
         values.put("genotype_block_rows", "2");
         QeQTLAnalysis.config = new QeQTLAnalysisConfig(values);
-        QeQTLAnalysis.profiler = new QeQTLProfiler(false);
 
         QeQTLAnalysis.runMatrixAnalysis(new QeQTLAnalysis(), genotype.toString(),
             expression.toString(), covariates.toString(), null, null,

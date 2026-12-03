@@ -25,10 +25,12 @@ import htsjdk.variant.vcf.VCFIterator;
 import htsjdk.variant.vcf.VCFIteratorBuilder;
 
 class QSlidingWindowAnalysisTest {
+    private final QeQTLProfiler previousProfiler = QeQTLAnalysis.profiler;
+
     @AfterEach
     void restoreState() {
         QeQTLAnalysis.config = null;
-        QeQTLAnalysis.profiler = null;
+        QeQTLAnalysis.profiler = previousProfiler;
         QeQTLAnalysis.mContexts = null;
         QeQTLAnalysis.simplifyResult = false;
         QeQTLAnalysis.rsqOnly = false;
