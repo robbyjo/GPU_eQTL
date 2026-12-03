@@ -37,12 +37,13 @@ final class QPooledConditionalRunner {
         QPooledPedigreeModel.Fit jointFit) { }
 
     static void run(QeQTLAnalysisConfig config,QPooledPedigreeModel model,QMatrixRowSource genotypes,
-        int[] genotypeColumns,QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts)throws Exception {
+        int[] genotypeColumns,QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts,QPooledResultCheckpoint.InputIdentity inputs)throws Exception {
         String stamp=QMixedModelRunner.sourceStamp(config);
-        String signature=QMixedModelRunner.signature(config,genotypeColumns,traitColumns,algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts));
+        String execution=algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts);
         Path out=Path.of(config.getOutputFilename()).toAbsolutePath().normalize();
         Path checkpoint=config.getCheckpointDirectory()==null?Path.of(out+".conditional-checkpoint"):Path.of(config.getCheckpointDirectory());
         checkpoint=checkpoint.toAbsolutePath().normalize();Path ownerPath=checkpoint.resolveSibling(checkpoint.getFileName()+".owner.lock");
+        String signature=inputs.signature(config,traitColumns,execution,checkpoint);
         Files.createDirectories(ownerPath.getParent());
         Set<String> requested=readRequested(config.getConditionalTraitsFilename()),found=new HashSet<>();
         boolean trans=config.getConditionalTrans();
@@ -54,7 +55,8 @@ final class QPooledConditionalRunner {
         try(FileChannel owner=FileChannel.open(ownerPath,StandardOpenOption.CREATE,StandardOpenOption.WRITE);FileLock lock=acquire(owner);
             QPooledResultCheckpoint results=QPooledResultCheckpoint.open(checkpoint,signature,count,config.getResume());
             QPooledResultCheckpoint audits=QPooledResultCheckpoint.open(checkpoint.resolve("audit"),"conditional-audit-v1;"+signature,count,config.getResume(),checkpoint.resolveSibling(checkpoint.getFileName()+".uncommitted").resolve("audit"));
-            QRawMatrixCache raw=QRawMatrixCache.openOrBuild(cache.resolve("aligned-raw"),QRawMatrixCache.signature(genotypes,genotypeColumns),genotypes,genotypeColumns,block,config.getRebuildCache());
+            QRawMatrixCache raw=genotypes instanceof QRawMatrixCache existing ? existing :
+                QRawMatrixCache.openOrBuild(cache.resolve("aligned-raw"),QRawMatrixCache.signature(genotypes,genotypeColumns),genotypes,genotypeColumns,block,config.getRebuildCache());
             GpuContextPool pool=new GpuContextPool(contexts);var reader=traits.open(traitColumns)) {
             QPooledScoreRunner.compile(pool);
             String[] ids=raw.indexedRowIds();for(String id:ids)requireDelimited(id);
@@ -112,7 +114,7 @@ final class QPooledConditionalRunner {
             }
             if(reader.readBlock(1)!=null)throw new IOException("Conditional trait source grew");
             requireRequestedFound(requested,found);
-            if(!signature.equals(QMixedModelRunner.signature(config,genotypeColumns,traitColumns,algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts))))throw new IOException("Conditional inputs changed");
+            if(!signature.equals(inputs.signature(config,traitColumns,execution,checkpoint)))throw new IOException("Conditional inputs changed");
             audits.assemble(Path.of(out+".conditional.tsv"),trans?TRANS_AUDIT:AUDIT);results.assemble(out,HEADER);
             if(config.getKeepCheckpoints()){audits.compactCompleted();results.compactCompleted();}
             else {audits.removeCompleted();results.removeCompleted();}

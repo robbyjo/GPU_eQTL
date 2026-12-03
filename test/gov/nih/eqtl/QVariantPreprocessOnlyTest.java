@@ -86,11 +86,18 @@ class QVariantPreprocessOnlyTest {
         byte[] first = Files.readAllBytes(rawCaches.get(0));
         FileTime modified = Files.getLastModifiedTime(rawCaches.get(0));
 
+        Path output = directory.resolve("results.csv");
+        QeQTLAnalysis.config.set("analysis", "burden");
+        QeQTLAnalysis.config.set("window_size", "100");
+        QeQTLAnalysis.config.set("output_file", output.toString());
         QeQTLAnalysis.runMatrixAnalysis(new QeQTLAnalysis(), genotype.toString(),
             expression.toString(), null, null, null, "none", Double.NaN, 0,
             true, 0, 1, "vcf");
         assertEquals(modified, Files.getLastModifiedTime(rawCaches.get(0)));
         assertTrue(java.util.Arrays.equals(first, Files.readAllBytes(rawCaches.get(0))));
+        assertFalse(Files.exists(output));
+        assertFalse(Files.exists(Path.of(output + ".sets.tsv")));
+        assertFalse(Files.exists(Path.of(output + ".checkpoint")));
     }
 
     @Test

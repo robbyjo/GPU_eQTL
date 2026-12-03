@@ -244,7 +244,6 @@ public final class QMissingnessScan {
     private static void writeCache(Path path, String signature, QMissingnessScan scan)
         throws IOException {
         Path temporary = Files.createTempFile(path.getParent(), path.getFileName().toString(), ".partial");
-        boolean complete = false;
         CRC32 checksum = new CRC32();
         try (DataOutputStream output = new DataOutputStream(new CheckedOutputStream(
             new BufferedOutputStream(Files.newOutputStream(temporary), 1 << 20), checksum))) {
@@ -282,13 +281,11 @@ public final class QMissingnessScan {
             long expectedChecksum = checksum.getValue();
             output.writeLong(expectedChecksum);
             output.flush();
-            complete = true;
-        } finally {
-            if (complete)
-                moveAtomically(temporary, path);
-            else
-                Files.deleteIfExists(temporary);
+        } catch (IOException | RuntimeException | Error failure) {
+            Files.deleteIfExists(temporary);
+            throw failure;
         }
+        moveAtomically(temporary, path);
     }
 
     private static QMissingnessScan readCache(String matrixName, Path path, String signature,

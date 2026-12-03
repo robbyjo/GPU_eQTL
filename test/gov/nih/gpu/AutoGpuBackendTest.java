@@ -12,8 +12,12 @@ import gov.nih.gpu.cpu.CpuBackend;
 import gov.nih.gpu.opencl.JoclGpuBackend;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -21,6 +25,26 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AutoGpuBackendTest {
+	@Test
+	void autoStartupFallsBackWhenNativeGpuLibrariesCannotLoad(@TempDir Path temp) throws Exception {
+		Path java = Path.of(System.getProperty("java.home"), "bin",
+			System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java");
+		Path log = temp.resolve("backend.log");
+		Process child = new ProcessBuilder(java.toString(), "-Dos.arch=missing_gpu_binding",
+			"-Deqtl.gpu.backend=auto", "-Deqtl.cpu.blas=java", "-Djava.io.tmpdir=" + temp,
+			"-cp", System.getProperty("java.class.path"), "gov.nih.eqtl.QeQTLAnalysis",
+			"--printbackendinfo").redirectErrorStream(true).redirectOutput(log.toFile()).start();
+		try {
+			assertTrue(child.waitFor(45, TimeUnit.SECONDS), "backend probe timed out");
+			String diagnostic = Files.readString(log);
+			assertEquals(0, child.exitValue(), diagnostic);
+			assertTrue(diagnostic.contains("opencl unavailable"), diagnostic);
+			assertTrue(diagnostic.contains("Compute API: portable Java"), diagnostic);
+		} finally {
+			if (child.isAlive()) child.destroyForcibly();
+		}
+	}
+
 	@Test
 	void cudaReplacesOnlyItsDuplicateOpenClDevice() {
 		FakeDevice cudaNvidia = new FakeDevice("cuda", "NVIDIA Corporation", "RTX test", true);

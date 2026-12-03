@@ -293,24 +293,24 @@ final class QTraitPatternModelSet {
         Path parent = normalized.getParent();
         if (parent != null) Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, normalized.getFileName().toString(), ".partial");
-        boolean complete = false;
-        try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
-            writer.write("pattern_id\ttrait_rows\tobserved_samples\tcovariate_rank\tresidual_df\tstatus\treason\tscheduler\n");
-            for (Model model : models) {
-                writer.write(Integer.toString(model.id)); writer.write('\t');
-                writer.write(Long.toString(model.traitRows)); writer.write('\t');
-                writer.write(Integer.toString(model.observed.length)); writer.write('\t');
-                writer.write(Integer.toString(model.rank)); writer.write('\t');
-                writer.write(Integer.toString(model.reportedDegreesOfFreedom(degreesOfFreedomOffset)));
-                writer.write('\t'); writer.write(model.estimable() ? "included" : "excluded");
-                writer.write('\t'); writer.write(model.exclusionReason == null ? "" : model.exclusionReason);
-                writer.write('\t'); writer.write(scheduler); writer.newLine();
+        try {
+            try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+                writer.write("pattern_id\ttrait_rows\tobserved_samples\tcovariate_rank\tresidual_df\tstatus\treason\tscheduler\n");
+                for (Model model : models) {
+                    writer.write(Integer.toString(model.id)); writer.write('\t');
+                    writer.write(Long.toString(model.traitRows)); writer.write('\t');
+                    writer.write(Integer.toString(model.observed.length)); writer.write('\t');
+                    writer.write(Integer.toString(model.rank)); writer.write('\t');
+                    writer.write(Integer.toString(model.reportedDegreesOfFreedom(degreesOfFreedomOffset)));
+                    writer.write('\t'); writer.write(model.estimable() ? "included" : "excluded");
+                    writer.write('\t'); writer.write(model.exclusionReason == null ? "" : model.exclusionReason);
+                    writer.write('\t'); writer.write(scheduler); writer.newLine();
+                }
+                writer.flush();
             }
-            writer.flush();
-            complete = true;
+            moveAtomically(temporary, normalized);
         } finally {
-            if (complete) moveAtomically(temporary, normalized);
-            else Files.deleteIfExists(temporary);
+            Files.deleteIfExists(temporary);
         }
     }
 

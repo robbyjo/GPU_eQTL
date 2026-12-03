@@ -212,7 +212,6 @@ public final class QPatternVariantSource implements QMatrixRowSource {
         long missingValues = 0;
         Path parent = cachePath.getParent();
         Path temporary = Files.createTempFile(parent, cachePath.getFileName().toString(), ".partial");
-        boolean complete = false;
         CheckedOutputStream checked = new CheckedOutputStream(
             new BufferedOutputStream(Files.newOutputStream(temporary)), new CRC32());
         try (DataOutputStream output = new DataOutputStream(checked);
@@ -301,13 +300,11 @@ public final class QPatternVariantSource implements QMatrixRowSource {
                     + rowCount + ", found " + input);
             output.writeLong(checked.getChecksum().getValue());
             output.flush();
-            complete = true;
-        } finally {
-            if (complete)
-                moveAtomically(temporary, cachePath);
-            else
-                Files.deleteIfExists(temporary);
+        } catch (IOException | RuntimeException | Error failure) {
+            Files.deleteIfExists(temporary);
+            throw failure;
         }
+        moveAtomically(temporary, cachePath);
         Summary summary = new Summary(input, selected.cardinality(), monomorphic,
             belowMaf, belowMac, noCalls, missingValues, cachePath, false);
         return new Statistics(selected, means, summary);
@@ -384,9 +381,10 @@ public final class QPatternVariantSource implements QMatrixRowSource {
             update(digest, Boolean.toString(applyFrequencyFilters));
             update(digest, Double.toHexString(minimumMaf));
             update(digest, Double.toHexString(minimumMac));
+            String[] sampleIds = source.metadata().sampleIds();
             for (int column : columns) {
                 update(digest, Integer.toString(column));
-                update(digest, source.metadata().sampleIds()[column]);
+                update(digest, sampleIds[column]);
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {

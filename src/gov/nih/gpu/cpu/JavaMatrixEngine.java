@@ -12,6 +12,7 @@ import java.util.Arrays;
 /** Dependency-free deterministic fallback when a native BLAS cannot load. */
 final class JavaMatrixEngine implements CpuMatrixEngine {
 	private static final int COLUMN_BLOCK = 64;
+	private static final int SHARED_BLOCK = 32;
 
 	@Override
 	public String description() {
@@ -28,16 +29,21 @@ final class JavaMatrixEngine implements CpuMatrixEngine {
 		int rows, int columns, int shared, int leftStride, int rightStride,
 		int outputStride, double alpha, double beta) {
 		scale(output, rows, columns, outputStride, beta);
-		for (int row = 0; row < rows; row++) {
-			int leftBase = row * leftStride;
-			int outputBase = row * outputStride;
-			for (int columnBase = 0; columnBase < columns; columnBase += COLUMN_BLOCK) {
-				int columnEnd = Math.min(columns, columnBase + COLUMN_BLOCK);
-				for (int k = 0; k < shared; k++) {
-					double scaledLeft = alpha * left[leftBase + k];
-					int rightBase = k * rightStride;
-					for (int column = columnBase; column < columnEnd; column++)
-						output[outputBase + column] += scaledLeft * right[rightBase + column];
+		// Reuse a panel of the right matrix across rows without reordering a dot product.
+		int sharedBlock = columns <= COLUMN_BLOCK ? shared : SHARED_BLOCK;
+		for (int columnBase = 0; columnBase < columns; columnBase += COLUMN_BLOCK) {
+			int columnEnd = Math.min(columns, columnBase + COLUMN_BLOCK);
+			for (int sharedBase = 0; sharedBase < shared; sharedBase += sharedBlock) {
+				int sharedEnd = Math.min(shared, sharedBase + sharedBlock);
+				for (int row = 0; row < rows; row++) {
+					int leftBase = row * leftStride;
+					int outputBase = row * outputStride;
+					for (int k = sharedBase; k < sharedEnd; k++) {
+						double scaledLeft = alpha * left[leftBase + k];
+						int rightBase = k * rightStride;
+						for (int column = columnBase; column < columnEnd; column++)
+							output[outputBase + column] += scaledLeft * right[rightBase + column];
+					}
 				}
 			}
 		}
@@ -48,16 +54,21 @@ final class JavaMatrixEngine implements CpuMatrixEngine {
 		int rows, int columns, int shared, int leftStride, int rightStride,
 		int outputStride, float alpha, float beta) {
 		scale(output, rows, columns, outputStride, beta);
-		for (int row = 0; row < rows; row++) {
-			int leftBase = row * leftStride;
-			int outputBase = row * outputStride;
-			for (int columnBase = 0; columnBase < columns; columnBase += COLUMN_BLOCK) {
-				int columnEnd = Math.min(columns, columnBase + COLUMN_BLOCK);
-				for (int k = 0; k < shared; k++) {
-					float scaledLeft = alpha * left[leftBase + k];
-					int rightBase = k * rightStride;
-					for (int column = columnBase; column < columnEnd; column++)
-						output[outputBase + column] += scaledLeft * right[rightBase + column];
+		// Reuse a panel of the right matrix across rows without reordering a dot product.
+		int sharedBlock = columns <= COLUMN_BLOCK ? shared : SHARED_BLOCK;
+		for (int columnBase = 0; columnBase < columns; columnBase += COLUMN_BLOCK) {
+			int columnEnd = Math.min(columns, columnBase + COLUMN_BLOCK);
+			for (int sharedBase = 0; sharedBase < shared; sharedBase += sharedBlock) {
+				int sharedEnd = Math.min(shared, sharedBase + sharedBlock);
+				for (int row = 0; row < rows; row++) {
+					int leftBase = row * leftStride;
+					int outputBase = row * outputStride;
+					for (int k = sharedBase; k < sharedEnd; k++) {
+						float scaledLeft = alpha * left[leftBase + k];
+						int rightBase = k * rightStride;
+						for (int column = columnBase; column < columnEnd; column++)
+							output[outputBase + column] += scaledLeft * right[rightBase + column];
+					}
 				}
 			}
 		}
@@ -101,7 +112,7 @@ final class JavaMatrixEngine implements CpuMatrixEngine {
 
 	private static void scale(double[] values, int rows, int columns, int stride, double factor) {
 		if (factor == 0) {
-			if (columns == stride) Arrays.fill(values, 0);
+			if (columns == stride) Arrays.fill(values, 0, rows * stride, 0);
 			else for (int row = 0; row < rows; row++)
 				Arrays.fill(values, row * stride, row * stride + columns, 0);
 		} else if (factor != 1) {
@@ -113,7 +124,7 @@ final class JavaMatrixEngine implements CpuMatrixEngine {
 
 	private static void scale(float[] values, int rows, int columns, int stride, float factor) {
 		if (factor == 0) {
-			if (columns == stride) Arrays.fill(values, 0);
+			if (columns == stride) Arrays.fill(values, 0, rows * stride, 0);
 			else for (int row = 0; row < rows; row++)
 				Arrays.fill(values, row * stride, row * stride + columns, 0);
 		} else if (factor != 1) {

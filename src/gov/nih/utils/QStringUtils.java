@@ -65,6 +65,15 @@ public class QStringUtils
 		cSpaceOrTabDelimiter = new char[] {' ', '\t'},
 		cCommonDelimiter = new char[] { ' ', '\t', ','};
 
+	public static boolean needsCsvQuoting(String value) {
+		return value.indexOf(',') >= 0 || value.indexOf('"') >= 0
+			|| value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0;
+	}
+
+	public static String csvField(String value) {
+		return needsCsvQuoting(value) ? '"' + value.replace("\"", "\"\"") + '"' : value;
+	}
+
 	/**
 	 *	Formats a float to a nice string for printing
 	 */

@@ -102,8 +102,7 @@ public final class QSetTestRunner {
         long traitRows = traits.metadata().rowCount();
         int traitBlocks = Math.toIntExact((traitRows + options.traitBlockRows() - 1)
             / options.traitBlockRows());
-        int setBlocks = (definitions.sets().size() + effectiveSetBlockSize - 1)
-            / effectiveSetBlockSize;
+        int setBlocks = setBlockCount(definitions.sets().size(), effectiveSetBlockSize);
         int totalBlocks = Math.multiplyExact(setBlocks, traitBlocks);
         System.out.println("Set-test schedule: sets=" + definitions.sets().size()
             + ", set_blocks=" + setBlocks + ", set_block_size=" + effectiveSetBlockSize
@@ -118,8 +117,8 @@ public final class QSetTestRunner {
         List<SetAudit> audits = new ArrayList<>();
         for (int setBlock = 0; setBlock < setBlocks; setBlock++) {
             int setFrom = setBlock * effectiveSetBlockSize;
-            QVariantSetTable setTile = definitions.subset(setFrom,
-                Math.min(definitions.sets().size(), setFrom + effectiveSetBlockSize));
+            int length = Math.min(effectiveSetBlockSize, definitions.sets().size() - setFrom);
+            QVariantSetTable setTile = definitions.subset(setFrom, setFrom + length);
             List<Variant> selectedVariants = loadSelectedVariants(variants, variantColumns,
                 setTile, options.traitBlockRows());
             observedHeapPeak = Math.max(observedHeapPeak, usedHeapBytes());
@@ -171,6 +170,10 @@ public final class QSetTestRunner {
         }
         System.out.println("Set-test observed JVM heap peak at tile boundaries: "
             + observedHeapPeak + " bytes");
+    }
+
+    static int setBlockCount(int count, int blockSize) {
+        return Math.toIntExact((count + (long)blockSize - 1) / blockSize);
     }
 
     static SetBlockRecommendation recommendSetBlockSize(QVariantSetTable definitions,
@@ -426,9 +429,7 @@ public final class QSetTestRunner {
     }
 
     static String csv(String value) {
-        if (value.indexOf(',') < 0 && value.indexOf('"') < 0 && value.indexOf('\n') < 0
-            && value.indexOf('\r') < 0) return value;
-        return '"' + value.replace("\"", "\"\"") + '"';
+        return gov.nih.utils.QStringUtils.csvField(value);
     }
 
     private static String tsv(String value) {

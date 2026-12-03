@@ -51,14 +51,15 @@ final class QPooledScoreRunner {
         return java.util.stream.IntStream.range(0,complete.length).filter(i->!QMissingnessScan.isMissing(complete[i])).toArray();
     }
     static void run(QeQTLAnalysisConfig config,QPooledPedigreeModel model,QMatrixRowSource genotypes,int[] genotypeColumns,
-        QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts)throws Exception {
+        QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts,QPooledResultCheckpoint.InputIdentity inputs)throws Exception {
         String stamp=QMixedModelRunner.sourceStamp(config);
-        String signature=QMixedModelRunner.signature(config,genotypeColumns,traitColumns,algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts));
         Path out=Path.of(config.getOutputFilename()).toAbsolutePath().normalize();
         Path checkpointDir=config.getCheckpointDirectory()==null?Path.of(out+".pooled-checkpoint"):Path.of(config.getCheckpointDirectory());
         checkpointDir=checkpointDir.toAbsolutePath().normalize();
+        String execution=algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts);
         Path ownership=checkpointDir.resolveSibling(checkpointDir.getFileName()+".owner.lock");Files.createDirectories(ownership.getParent());
         try(FileChannel owner=FileChannel.open(ownership,StandardOpenOption.CREATE,StandardOpenOption.WRITE);FileLock owned=acquire(owner)) {
+        String signature=inputs.signature(config,traitColumns,execution,checkpointDir);
         int traitCount=Math.toIntExact(traits.metadata().rowCount());int block=config.getGenotypeBlockRows()>0?config.getGenotypeBlockRows():256;
         Path cacheDir=config.getCacheDirectory()==null?Path.of(out+".pooled-cache"):Path.of(config.getCacheDirectory());
         Path nullCache=config.getMixedNullCacheDirectory()==null?cacheDir.resolve("pooled-nulls"):Path.of(config.getMixedNullCacheDirectory());
@@ -66,7 +67,8 @@ final class QPooledScoreRunner {
         try(QPooledResultCheckpoint results=QPooledResultCheckpoint.open(checkpointDir,signature,traitCount,config.getResume());
             QPooledResultCheckpoint audits=QPooledResultCheckpoint.open(checkpointDir.resolve("audit"),"pooled-audit-v2;"+signature,traitCount,config.getResume(),retainedAudits)) {
         QMixedModelRunner.requireUnchanged(config,stamp);
-        try(QRawMatrixCache raw=QRawMatrixCache.openOrBuild(cacheDir.resolve("aligned-raw"),QRawMatrixCache.signature(genotypes,genotypeColumns),genotypes,genotypeColumns,block,config.getRebuildCache());
+        try(QRawMatrixCache raw=genotypes instanceof QRawMatrixCache existing ? existing :
+                QRawMatrixCache.openOrBuild(cacheDir.resolve("aligned-raw"),QRawMatrixCache.signature(genotypes,genotypeColumns),genotypes,genotypeColumns,block,config.getRebuildCache());
             GpuContextPool pool=new GpuContextPool(contexts);var traitReader=traits.open(traitColumns)) {
             compile(pool);
             CisIndex cis=config.getTraitPositionsFilename()==null?null:new CisIndex(Path.of(config.getTraitPositionsFilename()),raw.indexedRowIds(),Long.parseLong(config.get("mixed_cis_window")));
@@ -112,7 +114,7 @@ final class QPooledScoreRunner {
             if(traitReader.readBlock(1)!=null)throw new IOException("Pooled trait source grew");
             }
         }
-        if(!signature.equals(QMixedModelRunner.signature(config,genotypeColumns,traitColumns,algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts))))throw new IOException("Pooled inputs changed");
+        if(!signature.equals(inputs.signature(config,traitColumns,execution,checkpointDir)))throw new IOException("Pooled inputs changed");
         // Assemble audit first because the parent checkpoint may be cleaned after result assembly.
         audits.assemble(Path.of(out+".pooled.tsv"),AUDIT);results.assemble(out,HEADER);
         if(!config.getKeepCheckpoints()){audits.removeCompleted();results.removeCompleted();}

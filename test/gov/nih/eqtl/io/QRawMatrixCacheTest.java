@@ -82,6 +82,36 @@ class QRawMatrixCacheTest {
     }
 
     @Test
+    void failedReaderClosePreservesPreparedCacheAndPatternStatistics() throws Exception {
+        Path directory = temporaryDirectory.resolve("prepared-and-pattern");
+        String signature = "test-signature-for-prepared-cache";
+        String[] samples = {"S1", "S2", "S3"};
+        String[] ids = {"v"};
+        int[] columns = {0, 1, 2};
+        var source = matrixSource(samples, ids, new double[][]{{0, 1, 2}});
+        var failed = failOnClose(matrixSource(samples, ids, new double[][]{{2, 0, 2}}));
+        var policy = gov.nih.eqtl.QMissingValuePolicy.MEAN;
+        Path prepared;
+        try (var cache = QBinaryMatrixCache.openOrBuild(directory, "Genotype", signature,
+                source, columns, null, 1, false)) {
+            prepared = cache.path();
+        }
+        Path statistics = QPatternVariantSource.openOrBuild(directory, "pattern", source, columns,
+            policy, false, 0, 0, false).summary().cachePath();
+        byte[] originalPrepared = Files.readAllBytes(prepared);
+        byte[] originalStatistics = Files.readAllBytes(statistics);
+        assertThrows(IOException.class, () -> QBinaryMatrixCache.openOrBuild(directory, "Genotype",
+            signature, failed, columns, null, 1, true));
+        assertThrows(IOException.class, () -> QPatternVariantSource.openOrBuild(directory, "pattern",
+            failed, columns, policy, false, 0, 0, true));
+        assertArrayEquals(originalPrepared, Files.readAllBytes(prepared));
+        assertArrayEquals(originalStatistics, Files.readAllBytes(statistics));
+        try (var files = Files.list(directory)) {
+            assertEquals(2, files.count());
+        }
+    }
+
+    @Test
     void bulkWritesMatchLegacyBytesAcrossBlocksAndFloatingPointEdgeCases() throws Exception {
         String[] samples = {"S0", "S1", "S2", "S3"};
         String[] ids = {"variant-\u03b1", "variant-\u0000", "variant-long-REF-ALT"};

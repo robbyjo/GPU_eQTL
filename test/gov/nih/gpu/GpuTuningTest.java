@@ -24,6 +24,16 @@ class GpuTuningTest {
     }
 
     @Test
+    void largeMemoryBackendsStillFitEachPackedInputInAJavaArray() {
+        FakeDevice large = new FakeDevice("large", 128L << 30, 96L << 30);
+        // A block of 2,560 rows would need 2.56 billion packed input elements.
+        assertEquals(2048, GpuTuning.recommendBlockSize(List.of(large),
+            1_000_000, 100_000, 100_000, GpuPrecision.FP64).blockSize());
+        assertEquals(2048, GpuTuning.recommendCpuBlockSize(
+            1_000_000, 100_000, 100_000, GpuPrecision.FP64, 128L << 30).blockSize());
+    }
+
+    @Test
     void threadRecommendationUsesAllGpusWithoutUsingEveryCpuCore() {
         assertEquals(8, GpuTuning.recommendThreadCount(32, 2, 100, true));
         assertEquals(4, GpuTuning.recommendThreadCount(32, 2, 100, false));

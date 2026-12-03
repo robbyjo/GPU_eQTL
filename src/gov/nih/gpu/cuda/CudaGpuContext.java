@@ -8,6 +8,7 @@
 package gov.nih.gpu.cuda;
 
 import gov.nih.gpu.GpuContext;
+import gov.nih.gpu.NativeBuffer;
 import gov.nih.gpu.GpuDevice;
 import gov.nih.gpu.GpuExecutionMetrics;
 import gov.nih.gpu.GpuException;
@@ -45,28 +46,18 @@ final class CudaGpuContext implements GpuContext {
 
 	private final CudaGpuDevice device;
 	private cublasHandle handle;
-	private Pointer inputABuffer;
-	private Pointer inputBBuffer;
-	private Pointer outputBuffer;
-	private long inputACapacity;
-	private long inputBCapacity;
-	private long outputCapacity;
+	private final DeviceBuffer inputABuffer = new DeviceBuffer();
+	private final DeviceBuffer inputBBuffer = new DeviceBuffer();
+	private final DeviceBuffer outputBuffer = new DeviceBuffer();
 	private CUmodule patternModule;
 	private CUfunction patternFinalizeFunction;
-	private Pointer patternUpperBuffer;
-	private Pointer patternSumsBuffer;
-	private Pointer patternObservedBuffer;
-	private Pointer patternCompactBuffer;
-	private long patternUpperCapacity;
-	private long patternSumsCapacity;
-	private long patternObservedCapacity;
-	private long patternCompactCapacity;
-	private Pointer residualValuesBuffer;
-	private Pointer residualQBuffer;
-	private Pointer residualCoefficientsBuffer;
-	private long residualValuesCapacity;
-	private long residualQCapacity;
-	private long residualCoefficientsCapacity;
+	private final DeviceBuffer patternUpperBuffer = new DeviceBuffer();
+	private final DeviceBuffer patternSumsBuffer = new DeviceBuffer();
+	private final DeviceBuffer patternObservedBuffer = new DeviceBuffer();
+	private final DeviceBuffer patternCompactBuffer = new DeviceBuffer();
+	private final DeviceBuffer residualValuesBuffer = new DeviceBuffer();
+	private final DeviceBuffer residualQBuffer = new DeviceBuffer();
+	private final DeviceBuffer residualCoefficientsBuffer = new DeviceBuffer();
 	private Object residualProjectionSource;
 	private GpuPrecision residualProjectionPrecision;
 	private int residualProjectionSamples;
@@ -175,16 +166,16 @@ final class CudaGpuContext implements GpuContext {
 		try {
 			long phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			selectDevice();
-			ensureInputABuffer(inputABytes);
-			ensureInputBBuffer(inputBBytes);
-			ensureOutputBuffer(outputBytes);
+			inputABuffer.ensureCapacity(inputABytes);
+			inputBBuffer.ensureCapacity(inputBBytes);
+			outputBuffer.ensureCapacity(outputBytes);
 			double[] output = new double[outputElements];
 			long setupNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(inputABuffer, Pointer.to(inputA), inputABytes, cudaMemcpyHostToDevice);
-			JCuda.cudaMemcpy(inputBBuffer, Pointer.to(inputB), inputBBytes, cudaMemcpyHostToDevice);
-			JCuda.cudaMemset(outputBuffer, 0, outputBytes);
+			JCuda.cudaMemcpy(inputABuffer.handle(), Pointer.to(inputA), inputABytes, cudaMemcpyHostToDevice);
+			JCuda.cudaMemcpy(inputBBuffer.handle(), Pointer.to(inputB), inputBBytes, cudaMemcpyHostToDevice);
+			JCuda.cudaMemset(outputBuffer.handle(), 0, outputBytes);
 			if (profilingEnabled)
 				JCuda.cudaDeviceSynchronize();
 			long uploadNanos = elapsed(phaseStart);
@@ -198,15 +189,15 @@ final class CudaGpuContext implements GpuContext {
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			JCublas2.cublasDgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N,
 				activeSnpColumns, activeTraits, widthA,
-				alpha, inputBBuffer, widthB,
-				inputABuffer, widthA,
-				beta, outputBuffer, widthB);
+				alpha, inputBBuffer.handle(), widthB,
+				inputABuffer.handle(), widthA,
+				beta, outputBuffer.handle(), widthB);
 			if (profilingEnabled)
 				JCuda.cudaDeviceSynchronize();
 			long computeNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(Pointer.to(output), outputBuffer, outputBytes, cudaMemcpyDeviceToHost);
+			JCuda.cudaMemcpy(Pointer.to(output), outputBuffer.handle(), outputBytes, cudaMemcpyDeviceToHost);
 			long downloadNanos = elapsed(phaseStart);
 			lastExecutionMetrics = profilingEnabled
 				? new GpuExecutionMetrics(setupNanos, uploadNanos, computeNanos, downloadNanos,
@@ -247,16 +238,16 @@ final class CudaGpuContext implements GpuContext {
 		try {
 			long phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			selectDevice();
-			ensureInputABuffer(inputABytes);
-			ensureInputBBuffer(inputBBytes);
-			ensureOutputBuffer(outputBytes);
+			inputABuffer.ensureCapacity(inputABytes);
+			inputBBuffer.ensureCapacity(inputBBytes);
+			outputBuffer.ensureCapacity(outputBytes);
 			float[] output = new float[outputElements];
 			long setupNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(inputABuffer, Pointer.to(inputA), inputABytes, cudaMemcpyHostToDevice);
-			JCuda.cudaMemcpy(inputBBuffer, Pointer.to(inputB), inputBBytes, cudaMemcpyHostToDevice);
-			JCuda.cudaMemset(outputBuffer, 0, outputBytes);
+			JCuda.cudaMemcpy(inputABuffer.handle(), Pointer.to(inputA), inputABytes, cudaMemcpyHostToDevice);
+			JCuda.cudaMemcpy(inputBBuffer.handle(), Pointer.to(inputB), inputBBytes, cudaMemcpyHostToDevice);
+			JCuda.cudaMemset(outputBuffer.handle(), 0, outputBytes);
 			if (profilingEnabled)
 				JCuda.cudaDeviceSynchronize();
 			long uploadNanos = elapsed(phaseStart);
@@ -266,15 +257,15 @@ final class CudaGpuContext implements GpuContext {
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			JCublas2.cublasSgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N,
 				activeSnpColumns, activeTraits, widthA,
-				alpha, inputBBuffer, widthB,
-				inputABuffer, widthA,
-				beta, outputBuffer, widthB);
+				alpha, inputBBuffer.handle(), widthB,
+				inputABuffer.handle(), widthA,
+				beta, outputBuffer.handle(), widthB);
 			if (profilingEnabled)
 				JCuda.cudaDeviceSynchronize();
 			long computeNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(Pointer.to(output), outputBuffer, outputBytes, cudaMemcpyDeviceToHost);
+			JCuda.cudaMemcpy(Pointer.to(output), outputBuffer.handle(), outputBytes, cudaMemcpyDeviceToHost);
 			long downloadNanos = elapsed(phaseStart);
 			lastExecutionMetrics = profilingEnabled
 				? new GpuExecutionMetrics(setupNanos, uploadNanos, computeNanos, downloadNanos,
@@ -322,28 +313,20 @@ final class CudaGpuContext implements GpuContext {
 			long compactBytes = Math.multiplyExact((long) compact.length, Sizeof.DOUBLE);
 
 			long setupStarted = profilingEnabled ? System.nanoTime() : 0;
-			ensureInputABuffer(maximumDesignBytes);
-			ensureInputBBuffer(aggregateBytes);
-			ensureOutputBuffer(maximumProductBytes);
-			patternUpperBuffer = ensurePatternBuffer(patternUpperBuffer,
-				maximumUpperBytes, patternUpperCapacity);
-			patternUpperCapacity = Math.max(patternUpperCapacity, maximumUpperBytes);
-			patternSumsBuffer = ensurePatternBuffer(patternSumsBuffer,
-				maximumSumsBytes, patternSumsCapacity);
-			patternSumsCapacity = Math.max(patternSumsCapacity, maximumSumsBytes);
-			patternObservedBuffer = ensurePatternBuffer(patternObservedBuffer,
-				maximumObservedBytes, patternObservedCapacity);
-			patternObservedCapacity = Math.max(patternObservedCapacity, maximumObservedBytes);
-			patternCompactBuffer = ensurePatternBuffer(patternCompactBuffer,
-				compactBytes, patternCompactCapacity);
-			patternCompactCapacity = Math.max(patternCompactCapacity, compactBytes);
+			inputABuffer.ensureCapacity(maximumDesignBytes);
+			inputBBuffer.ensureCapacity(aggregateBytes);
+			outputBuffer.ensureCapacity(maximumProductBytes);
+			patternUpperBuffer.ensureCapacity(maximumUpperBytes);
+			patternSumsBuffer.ensureCapacity(maximumSumsBytes);
+			patternObservedBuffer.ensureCapacity(maximumObservedBytes);
+			patternCompactBuffer.ensureCapacity(compactBytes);
 			long setupNanos = elapsed(setupStarted);
 
 			long uploadNanos = 0;
 			long computeNanos = 0;
 			long uploadedBytes = aggregateBytes;
 			long phaseStarted = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(inputBBuffer, Pointer.to(aggregateInputs), aggregateBytes,
+			JCuda.cudaMemcpy(inputBBuffer.handle(), Pointer.to(aggregateInputs), aggregateBytes,
 				cudaMemcpyHostToDevice);
 			if (profilingEnabled) JCuda.cudaDeviceSynchronize();
 			uploadNanos += elapsed(phaseStarted);
@@ -361,13 +344,13 @@ final class CudaGpuContext implements GpuContext {
 				long sumsBytes = Math.multiplyExact((long) count * rank, Sizeof.DOUBLE);
 				long observedBytes = Math.multiplyExact((long) count, Sizeof.INT);
 				phaseStarted = profilingEnabled ? System.nanoTime() : 0;
-				JCuda.cudaMemcpy(inputABuffer, Pointer.to(designMasks), designBytes,
+				JCuda.cudaMemcpy(inputABuffer.handle(), Pointer.to(designMasks), designBytes,
 					cudaMemcpyHostToDevice);
-				JCuda.cudaMemcpy(patternUpperBuffer, Pointer.to(upper), upperBytes,
+				JCuda.cudaMemcpy(patternUpperBuffer.handle(), Pointer.to(upper), upperBytes,
 					cudaMemcpyHostToDevice);
-				JCuda.cudaMemcpy(patternSumsBuffer, Pointer.to(designSums), sumsBytes,
+				JCuda.cudaMemcpy(patternSumsBuffer.handle(), Pointer.to(designSums), sumsBytes,
 					cudaMemcpyHostToDevice);
-				JCuda.cudaMemcpy(patternObservedBuffer, Pointer.to(observedCounts), observedBytes,
+				JCuda.cudaMemcpy(patternObservedBuffer.handle(), Pointer.to(observedCounts), observedBytes,
 					cudaMemcpyHostToDevice);
 				if (profilingEnabled) JCuda.cudaDeviceSynchronize();
 				uploadNanos += elapsed(phaseStarted);
@@ -376,16 +359,16 @@ final class CudaGpuContext implements GpuContext {
 				phaseStarted = profilingEnabled ? System.nanoTime() : 0;
 				JCublas2.cublasDgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N,
 					activeVariants * 3, rowCapacity, paddedSamples,
-					alpha, inputBBuffer, tripledCapacity,
-					inputABuffer, paddedSamples,
-					beta, outputBuffer, tripledCapacity);
+					alpha, inputBBuffer.handle(), tripledCapacity,
+					inputABuffer.handle(), paddedSamples,
+					beta, outputBuffer.handle(), tripledCapacity);
 				launchPatternFinalizer(rank, tripledCapacity, activeVariants, count,
 					first, meanFill);
 				JCuda.cudaDeviceSynchronize();
 				computeNanos += elapsed(phaseStarted);
 			}
 			phaseStarted = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(Pointer.to(compact), patternCompactBuffer, compactBytes,
+			JCuda.cudaMemcpy(Pointer.to(compact), patternCompactBuffer.handle(), compactBytes,
 				cudaMemcpyDeviceToHost);
 			long downloadNanos = elapsed(phaseStarted);
 			lastExecutionMetrics = profilingEnabled
@@ -418,9 +401,9 @@ final class CudaGpuContext implements GpuContext {
 			boolean uploadProjection = !isCachedProjection(rowMajorQ, GpuPrecision.FP64,
 				sampleCount, covariateRank);
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(residualValuesBuffer, Pointer.to(rowMajorValues), valuesBytes, cudaMemcpyHostToDevice);
+			JCuda.cudaMemcpy(residualValuesBuffer.handle(), Pointer.to(rowMajorValues), valuesBytes, cudaMemcpyHostToDevice);
 			if (uploadProjection) {
-				JCuda.cudaMemcpy(residualQBuffer, Pointer.to(rowMajorQ), qBytes, cudaMemcpyHostToDevice);
+				JCuda.cudaMemcpy(residualQBuffer.handle(), Pointer.to(rowMajorQ), qBytes, cudaMemcpyHostToDevice);
 				rememberProjection(rowMajorQ, GpuPrecision.FP64, sampleCount, covariateRank);
 			}
 			if (profilingEnabled)
@@ -434,21 +417,21 @@ final class CudaGpuContext implements GpuContext {
 			// T^T = Q^T Y^T, where row-major host arrays are column-major transposes.
 			JCublas2.cublasDgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N,
 				covariateRank, rowCount, sampleCount,
-				one, residualQBuffer, covariateRank,
-				residualValuesBuffer, sampleCount,
-				zero, residualCoefficientsBuffer, covariateRank);
+				one, residualQBuffer.handle(), covariateRank,
+				residualValuesBuffer.handle(), sampleCount,
+				zero, residualCoefficientsBuffer.handle(), covariateRank);
 			// Y_res^T = Y^T - Q T^T, updating the value buffer in place.
 			JCublas2.cublasDgemm(handle, CUBLAS_OP_T, CUBLAS_OP_N,
 				sampleCount, rowCount, covariateRank,
-				minusOne, residualQBuffer, covariateRank,
-				residualCoefficientsBuffer, covariateRank,
-				one, residualValuesBuffer, sampleCount);
+				minusOne, residualQBuffer.handle(), covariateRank,
+				residualCoefficientsBuffer.handle(), covariateRank,
+				one, residualValuesBuffer.handle(), sampleCount);
 			if (profilingEnabled)
 				JCuda.cudaDeviceSynchronize();
 			long computeNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(Pointer.to(output), residualValuesBuffer, valuesBytes, cudaMemcpyDeviceToHost);
+			JCuda.cudaMemcpy(Pointer.to(output), residualValuesBuffer.handle(), valuesBytes, cudaMemcpyDeviceToHost);
 			long downloadNanos = elapsed(phaseStart);
 			lastExecutionMetrics = profilingEnabled
 				? new GpuExecutionMetrics(setupNanos, uploadNanos, computeNanos, downloadNanos,
@@ -479,9 +462,9 @@ final class CudaGpuContext implements GpuContext {
 			boolean uploadProjection = !isCachedProjection(rowMajorQ, GpuPrecision.FP32,
 				sampleCount, covariateRank);
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(residualValuesBuffer, Pointer.to(rowMajorValues), valuesBytes, cudaMemcpyHostToDevice);
+			JCuda.cudaMemcpy(residualValuesBuffer.handle(), Pointer.to(rowMajorValues), valuesBytes, cudaMemcpyHostToDevice);
 			if (uploadProjection) {
-				JCuda.cudaMemcpy(residualQBuffer, Pointer.to(rowMajorQ), qBytes, cudaMemcpyHostToDevice);
+				JCuda.cudaMemcpy(residualQBuffer.handle(), Pointer.to(rowMajorQ), qBytes, cudaMemcpyHostToDevice);
 				rememberProjection(rowMajorQ, GpuPrecision.FP32, sampleCount, covariateRank);
 			}
 			if (profilingEnabled)
@@ -494,20 +477,20 @@ final class CudaGpuContext implements GpuContext {
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			JCublas2.cublasSgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N,
 				covariateRank, rowCount, sampleCount,
-				one, residualQBuffer, covariateRank,
-				residualValuesBuffer, sampleCount,
-				zero, residualCoefficientsBuffer, covariateRank);
+				one, residualQBuffer.handle(), covariateRank,
+				residualValuesBuffer.handle(), sampleCount,
+				zero, residualCoefficientsBuffer.handle(), covariateRank);
 			JCublas2.cublasSgemm(handle, CUBLAS_OP_T, CUBLAS_OP_N,
 				sampleCount, rowCount, covariateRank,
-				minusOne, residualQBuffer, covariateRank,
-				residualCoefficientsBuffer, covariateRank,
-				one, residualValuesBuffer, sampleCount);
+				minusOne, residualQBuffer.handle(), covariateRank,
+				residualCoefficientsBuffer.handle(), covariateRank,
+				one, residualValuesBuffer.handle(), sampleCount);
 			if (profilingEnabled)
 				JCuda.cudaDeviceSynchronize();
 			long computeNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(Pointer.to(output), residualValuesBuffer, valuesBytes, cudaMemcpyDeviceToHost);
+			JCuda.cudaMemcpy(Pointer.to(output), residualValuesBuffer.handle(), valuesBytes, cudaMemcpyDeviceToHost);
 			long downloadNanos = elapsed(phaseStart);
 			lastExecutionMetrics = profilingEnabled
 				? new GpuExecutionMetrics(setupNanos, uploadNanos, computeNanos, downloadNanos,
@@ -559,19 +542,10 @@ final class CudaGpuContext implements GpuContext {
 	}
 
 	private void ensureResidualizationBuffers(long valuesBytes, long qBytes, long coefficientBytes) {
-		if (residualValuesBuffer == null || residualValuesCapacity < valuesBytes) {
-			residualValuesBuffer = replaceBuffer(residualValuesBuffer, valuesBytes);
-			residualValuesCapacity = valuesBytes;
-		}
-		if (residualQBuffer == null || residualQCapacity < qBytes) {
-			residualQBuffer = replaceBuffer(residualQBuffer, qBytes);
-			residualQCapacity = qBytes;
+		residualValuesBuffer.ensureCapacity(valuesBytes);
+		if (residualQBuffer.ensureCapacity(qBytes))
 			residualProjectionSource = null;
-		}
-		if (residualCoefficientsBuffer == null || residualCoefficientsCapacity < coefficientBytes) {
-			residualCoefficientsBuffer = replaceBuffer(residualCoefficientsBuffer, coefficientBytes);
-			residualCoefficientsCapacity = coefficientBytes;
-		}
+		residualCoefficientsBuffer.ensureCapacity(coefficientBytes);
 	}
 
 	private boolean isCachedProjection(Object source, GpuPrecision projectionPrecision,
@@ -592,23 +566,15 @@ final class CudaGpuContext implements GpuContext {
 	public synchronized void releaseResidualizationResources() {
 		ensureOpen();
 		selectDevice();
-		if (residualValuesBuffer != null) JCuda.cudaFree(residualValuesBuffer);
-		if (residualQBuffer != null) JCuda.cudaFree(residualQBuffer);
-		if (residualCoefficientsBuffer != null) JCuda.cudaFree(residualCoefficientsBuffer);
-		residualValuesBuffer = residualQBuffer = residualCoefficientsBuffer = null;
-		residualValuesCapacity = residualQCapacity = residualCoefficientsCapacity = 0;
+		residualValuesBuffer.close();
+		residualQBuffer.close();
+		residualCoefficientsBuffer.close();
+
 		residualProjectionSource = null;
 		residualProjectionPrecision = null;
 		residualProjectionSamples = residualProjectionRank = 0;
 	}
 
-	private void ensureInputABuffer(long requiredBytes) {
-		if (inputABuffer != null && inputACapacity >= requiredBytes) {
-			return;
-		}
-		inputABuffer = replaceBuffer(inputABuffer, requiredBytes);
-		inputACapacity = requiredBytes;
-	}
 
 	private void ensurePatternKernel() {
 		if (patternFinalizeFunction != null) return;
@@ -647,9 +613,9 @@ final class CudaGpuContext implements GpuContext {
 		int patterns, int firstPattern, boolean meanFill) {
 		int threads = 128;
 		Pointer parameters = Pointer.to(
-			Pointer.to(outputBuffer), Pointer.to(patternUpperBuffer),
-			Pointer.to(patternSumsBuffer), Pointer.to(patternObservedBuffer),
-			Pointer.to(patternCompactBuffer), Pointer.to(new int[] {rank}),
+			Pointer.to(outputBuffer.handle()), Pointer.to(patternUpperBuffer.handle()),
+			Pointer.to(patternSumsBuffer.handle()), Pointer.to(patternObservedBuffer.handle()),
+			Pointer.to(patternCompactBuffer.handle()), Pointer.to(new int[] {rank}),
 			Pointer.to(new int[] {productWidth}), Pointer.to(new int[] {variants}),
 			Pointer.to(new int[] {firstPattern}), Pointer.to(new int[] {meanFill ? 1 : 0}));
 		JCudaDriver.cuLaunchKernel(patternFinalizeFunction,
@@ -657,10 +623,6 @@ final class CudaGpuContext implements GpuContext {
 			threads, 1, 1, 0, null, parameters, null);
 	}
 
-	private Pointer ensurePatternBuffer(Pointer current, long requiredBytes, long capacity) {
-		return current != null && capacity >= requiredBytes
-			? current : replaceBuffer(current, requiredBytes);
-	}
 
 	private static String patternKernelSource() {
 		return "extern \"C\" __global__ void finalize_pattern_statistics("
@@ -689,29 +651,18 @@ final class CudaGpuContext implements GpuContext {
 			+ "}\n";
 	}
 
-	private void ensureInputBBuffer(long requiredBytes) {
-		if (inputBBuffer != null && inputBCapacity >= requiredBytes) {
-			return;
+	private static final class DeviceBuffer extends NativeBuffer<Pointer> {
+		@Override
+		protected Pointer allocate(long bytes) {
+			Pointer allocated = new Pointer();
+			JCuda.cudaMalloc(allocated, bytes);
+			return allocated;
 		}
-		inputBBuffer = replaceBuffer(inputBBuffer, requiredBytes);
-		inputBCapacity = requiredBytes;
-	}
 
-	private void ensureOutputBuffer(long requiredBytes) {
-		if (outputBuffer != null && outputCapacity >= requiredBytes) {
-			return;
+		@Override
+		protected void free(Pointer buffer) {
+			JCuda.cudaFree(buffer);
 		}
-		outputBuffer = replaceBuffer(outputBuffer, requiredBytes);
-		outputCapacity = requiredBytes;
-	}
-
-	private Pointer replaceBuffer(Pointer current, long requiredBytes) {
-		if (current != null) {
-			JCuda.cudaFree(current);
-		}
-		Pointer replacement = new Pointer();
-		JCuda.cudaMalloc(replacement, requiredBytes);
-		return replacement;
 	}
 
 	private void selectDevice() {
@@ -732,25 +683,22 @@ final class CudaGpuContext implements GpuContext {
 		try {
 			selectDevice();
 			if (patternModule != null) JCudaDriver.cuModuleUnload(patternModule);
-			if (patternUpperBuffer != null) JCuda.cudaFree(patternUpperBuffer);
-			if (patternSumsBuffer != null) JCuda.cudaFree(patternSumsBuffer);
-			if (patternObservedBuffer != null) JCuda.cudaFree(patternObservedBuffer);
-			if (patternCompactBuffer != null) JCuda.cudaFree(patternCompactBuffer);
-			if (residualValuesBuffer != null) JCuda.cudaFree(residualValuesBuffer);
-			if (residualQBuffer != null) JCuda.cudaFree(residualQBuffer);
-			if (residualCoefficientsBuffer != null) JCuda.cudaFree(residualCoefficientsBuffer);
-			if (inputABuffer != null) JCuda.cudaFree(inputABuffer);
-			if (inputBBuffer != null) JCuda.cudaFree(inputBBuffer);
-			if (outputBuffer != null) JCuda.cudaFree(outputBuffer);
+			patternUpperBuffer.close();
+			patternSumsBuffer.close();
+			patternObservedBuffer.close();
+			patternCompactBuffer.close();
+			residualValuesBuffer.close();
+			residualQBuffer.close();
+			residualCoefficientsBuffer.close();
+			inputABuffer.close();
+			inputBBuffer.close();
+			outputBuffer.close();
 			if (handle != null) JCublas2.cublasDestroy(handle);
 		} catch (RuntimeException | LinkageError e) {
 			throw new GpuException("Could not release the CUDA resources for " + device.getName(), e);
 		} finally {
-			inputABuffer = inputBBuffer = outputBuffer = null;
-			patternUpperBuffer = patternSumsBuffer = patternObservedBuffer = patternCompactBuffer = null;
 			patternFinalizeFunction = null;
 			patternModule = null;
-			residualValuesBuffer = residualQBuffer = residualCoefficientsBuffer = null;
 			handle = null;
 			closed = true;
 		}

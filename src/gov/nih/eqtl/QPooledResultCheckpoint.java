@@ -8,9 +8,37 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.*;
 import java.util.Arrays;
+import java.util.stream.IntStream;
+import gov.nih.eqtl.io.QSampleAlignment;
+import gov.nih.eqtl.io.QVariantMatrixSource;
 
 /** New-mode trait parts have model/index-bound SHA-256 records in one bounded index file. */
 final class QPooledResultCheckpoint implements AutoCloseable {
+    /** Sign the original variant order even when the matrix being read is already aligned. */
+    record InputIdentity(int[] columns,String dosageSuffix,boolean previousCacheOrder) {
+        static InputIdentity of(QVariantMatrixSource variants,QSampleAlignment alignment,int[] readColumns) {
+            if (variants==null) return new InputIdentity(readColumns,"",false);
+            String suffix=variants.alignedDosageSignatureSuffix();
+            return new InputIdentity(alignment.genotypeColumnOrder(),suffix,
+                suffix.isEmpty() && alignment.genotypeReorderedCount()>0);
+        }
+
+        String signature(QeQTLAnalysisConfig config,int[] traitColumns,String execution,Path checkpoint) throws Exception {
+            String current=QMixedModelRunner.signature(config,columns,traitColumns,execution+dosageSuffix);
+            if (previousCacheOrder && config.getResume()) {
+                String stored=QAnalysisCheckpoint.storedSignature(checkpoint);
+                if (stored!=null && !current.equals(stored)) {
+                    // v1.9.4 signed identity indices when it found an already aligned VCF/BCF cache.
+                    // All file contents, settings and execution details must still match exactly.
+                    int[] identity=IntStream.range(0,columns.length).toArray();
+                    String previous=QMixedModelRunner.signature(config,identity,traitColumns,execution);
+                    if (previous.equals(stored)) return previous;
+                }
+            }
+            return current;
+        }
+    }
+
     private final QAnalysisCheckpoint parts;
     private final FileChannel digests;
     private final Path index,retainedDirectory;

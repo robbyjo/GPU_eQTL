@@ -78,6 +78,38 @@ class QBinaryMatrixCacheTest {
 	}
 
     @Test
+    void rejectsImpossibleDimensionsAndRowExtentsAtOpen(@TempDir Path directory) throws Exception {
+        var source = new QDelimitedMatrixSource(Path.of("test/resources/eqtl-reference/genotype.csv"),
+            cCommonDelimiter, "#");
+        String signature = "synthetic-cache-dimensions-regression";
+        Path path;
+        try (var cache = QBinaryMatrixCache.openOrBuild(directory, "Genotype", signature,
+                source, null, null, 2, false)) {
+            path = cache.path();
+        }
+        byte[] original = Files.readAllBytes(path);
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
+            file.seek(8);
+            file.writeInt(100_000); // Header now declares far more samples than can fit.
+        }
+        assertThrows(IOException.class, () -> QBinaryMatrixCache.open(path, "Genotype", signature));
+        Files.write(path, original);
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
+            file.seek(20);
+            long offsets = file.readLong() + Integer.BYTES + Long.BYTES;
+            file.seek(offsets);
+            long first = file.readLong();
+            file.writeLong(first + 1); // Increasing offsets, but a one-byte first record.
+        }
+        assertThrows(IOException.class, () -> QBinaryMatrixCache.open(path, "Genotype", signature));
+        Files.write(path, original);
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "rw")) {
+            file.setLength(original.length + Long.BYTES); // Extra bytes after the final offset.
+        }
+        assertThrows(IOException.class, () -> QBinaryMatrixCache.open(path, "Genotype", signature));
+    }
+
+    @Test
     void indexedPreparedRowsRoundTripExactlyAndCacheIsReused(@TempDir Path directory) throws Exception {
         QDelimitedMatrixSource genotype = new QDelimitedMatrixSource(
             Path.of("test/resources/eqtl-reference/genotype.csv"), cCommonDelimiter, "#");

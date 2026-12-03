@@ -19,7 +19,18 @@ class QeQTLStatisticsTest {
             assertEquals(sign * 0.5, result.effect());
             assertEquals(sign * Double.POSITIVE_INFINITY, result.tStatistic());
             assertEquals(Double.NEGATIVE_INFINITY, result.log10P());
+            assertEquals(result.tStatistic(), QeQTLStatistics.roundForOutput(result.tStatistic()));
+            assertEquals(result.log10P(), QeQTLStatistics.roundForOutput(result.log10P()));
         }
+    }
+
+    @Test
+    void fourDecimalOutputPreservesLargeEffectsAndItsCheckpointIdentity() {
+        assertEquals(1.2346, QeQTLStatistics.roundForOutput(1.23456));
+        assertEquals(-1e22, QeQTLStatistics.roundForOutput(-1e22));
+        assertEquals(0, QeQTLStatistics.outputFormatVersion(false, false));
+        assertEquals(1, QeQTLStatistics.outputFormatVersion(true, true));
+        assertEquals(2, QeQTLStatistics.outputFormatVersion(true, false));
     }
 
     @Test

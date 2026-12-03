@@ -19,6 +19,7 @@ package gov.nih.eqtl;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -33,7 +34,6 @@ import gov.nih.gpu.GpuPrecision;
 import gov.nih.parallel.IGenericParallelJob;
 import gov.nih.parallel.IJobOwner;
 import gov.nih.parallel.QSynchronizedCounter;
-import gov.nih.utils.QSystemUtils;
 
 import static java.lang.Math.log;
 import static java.lang.Math.log10;
@@ -42,6 +42,7 @@ import static java.lang.Math.signum;
 import static java.lang.Math.sqrt;
 import static gov.nih.gpu.GpuRuntime.DEFAULT_ALIGNMENT;
 import static gov.nih.utils.QStringUtils.sLn;
+import static gov.nih.utils.QStringUtils.csvField;
 
 public class QeQTLSNPJobReal implements IGenericParallelJob, Runnable {
 	static final double
@@ -129,7 +130,7 @@ public class QeQTLSNPJobReal implements IGenericParallelJob, Runnable {
 			curNumSNPs = min(numSNPsPerBlock, numSNPs - curSNPOffset);
 			//curSNPCol = 4 * curNumSNPs,
 			//curSNPColAligned = roundUpNearestMultiple(curSNPCol, kDefaultAlignment);
-		long nElems = numETraitsPerBlock * snpCol;
+		int nElems = Math.multiplyExact(numETraitsPerBlock, snpCol);
 		if (curNumSNPs < numSNPsPerBlock) {
 			if (precision == GpuPrecision.FP32)
 				Arrays.fill(flatSNPs32, 0);
@@ -159,6 +160,8 @@ public class QeQTLSNPJobReal implements IGenericParallelJob, Runnable {
 
 		for (int curETraitOffset = 0; curETraitOffset < numETraits; curETraitOffset += numETraitsPerBlock)
 		{
+			if (Thread.currentThread().isInterrupted())
+				throw new java.util.concurrent.CancellationException("Association worker interrupted");
 			if (QeQTLAnalysis.DEBUG)
 				System.out.println(curSNPOffset+","+curETraitOffset);
 			//time1 = System.currentTimeMillis();
@@ -189,11 +192,11 @@ public class QeQTLSNPJobReal implements IGenericParallelJob, Runnable {
 				int activeETraits = roundUpNearestMultiple(curNumETraits, blockSize);
 				if (precision == GpuPrecision.FP32)
 					xyResult32 = gpuContext.executeFloatKernel(flatETraits32, flatSNPs32,
-						(int) nElems, localMemoryBytes, nrow, snpCol,
+						nElems, localMemoryBytes, nrow, snpCol,
 						new long[] { activeSnpColumns, activeETraits }, new long[] { blockSize, blockSize });
 				else
 					xyResult = gpuContext.executeDoubleKernel(flatETraits, flatSNPs,
-						(int) nElems, localMemoryBytes, nrow, snpCol,
+						nElems, localMemoryBytes, nrow, snpCol,
 						new long[] { activeSnpColumns, activeETraits }, new long[] { blockSize, blockSize });
 			} finally {
 				contextPool.releaseContext(gpuContext);
@@ -209,7 +212,7 @@ public class QeQTLSNPJobReal implements IGenericParallelJob, Runnable {
 				for (int eTraitNo = 0; eTraitNo < curNumETraits; eTraitNo++)
 				{
 					int
-						curOffset = eTraitNo * numETraitsPerBlock + snpNo,
+						curOffset = eTraitNo * snpCol + snpNo,
 						curETraitNo = eTraitNo + curETraitOffset;
 					String probesetID = geneID[curETraitNo];
 					double
@@ -224,32 +227,18 @@ public class QeQTLSNPJobReal implements IGenericParallelJob, Runnable {
 								t = sqrt(RSq*dfe / (1 - RSq)),
 								p = log10Of2 + T.cumulative(t, netdfe, false, true) / logOf10;
 							if (QeQTLAnalysis.simplifyResult) {
-								RSq = Math.round(RSq * 10000) / 10000.0;
-								realEffect = Math.round(realEffect * 10000) / 10000.0;
-								t = Math.round(t * 10000) / 10000.0;
-								p = Math.round(p * 10000) / 10000.0;
+								RSq = QeQTLStatistics.roundForOutput(RSq);
+								realEffect = QeQTLStatistics.roundForOutput(realEffect);
+								t = QeQTLStatistics.roundForOutput(t);
+								p = QeQTLStatistics.roundForOutput(p);
 							}
-							synchronized(fw) {
-								try {
-									fw.write(snpID + "," + probesetID + "," + RSq + "," + realEffect +
-										"," + (signum(rawEffect) * t) + "," + p + sLn);
-									fw.flush();
-								} catch (IOException e) {
-									e.printStackTrace();
-								}
-							}
+							writeResult(csvField(snpID) + "," + csvField(probesetID) + "," + RSq + "," + realEffect +
+								"," + (signum(rawEffect) * t) + "," + p + sLn);
 						} else {
 							if (QeQTLAnalysis.simplifyResult) {
-								RSq = Math.round(RSq * 10000) / 10000.0;
+								RSq = QeQTLStatistics.roundForOutput(RSq);
 							}
-							synchronized(fw) {
-								try {
-									fw.write(snpID + "," + probesetID + "," + RSq + (rawEffect < 0 ? ",-" : ",+") + sLn);
-									fw.flush();
-								} catch (IOException e) {
-									e.printStackTrace();
-								}
-							}
+							writeResult(csvField(snpID) + "," + csvField(probesetID) + "," + RSq + (rawEffect < 0 ? ",-" : ",+") + sLn);
 						}
 					}
 				}
@@ -257,11 +246,20 @@ public class QeQTLSNPJobReal implements IGenericParallelJob, Runnable {
 			xyResult = null;
 			xyResult32 = null;
 			progress.addComparisons((long) curNumSNPs * curNumETraits);
-			QSystemUtils.runGC();
 			//time2 = System.currentTimeMillis();
 			//System.out.println("Post-processing time = " + (time2 - time1));
 		}
 		return true;
+	}
+
+	private void writeResult(String row) {
+		try {
+			synchronized (fw) {
+				fw.write(row);
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException("Cannot write association result", e);
+		}
 	}
 
 	@Override

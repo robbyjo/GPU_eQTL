@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import gov.nih.eqtl.QMissingValuePolicy;
+import gov.nih.eqtl.QeQTLAnalysisConfig;
 import gov.nih.eqtl.io.QDelimitedMatrixSource;
 import gov.nih.eqtl.settest.QSetTestPolicy.FailurePolicy;
 
@@ -71,6 +72,40 @@ class QSetTestRunnerTest {
             identity(8), new QDelimitedMatrixSource(traits, cCommonDelimiter, "#"),
             identity(8), design(), resumed);
         assertArrayEquals(expected, Files.readAllBytes(output));
+    }
+
+    @Test
+    void largeExplicitSetTileProcessesEverySet(@TempDir Path directory) throws Exception {
+        Path variants = directory.resolve("variants.csv"), traits = directory.resolve("traits.csv");
+        Path sets = directory.resolve("sets.tsv");
+        Files.writeString(variants, ",S1,S2,S3,S4,S5,S6,S7,S8\n1:100:A:G,0,0,1,1,0,0,1,0\n");
+        Files.writeString(traits, ",S1,S2,S3,S4,S5,S6,S7,S8\nt,1,2,3,2,1,3,5,2\n");
+        Files.writeString(sets, "SET_ID\tVARIANT_ID\tREF\tALT\tEFFECT_ALLELE\n"
+            + "first\t1:100:A:G\tA\tG\tG\nsecond\t1:100:A:G\tA\tG\tG\n");
+        var definitions = QVariantSetTable.load(sets);
+        var g = new QDelimitedMatrixSource(variants,cCommonDelimiter,"#");
+        var y = new QDelimitedMatrixSource(traits,cCommonDelimiter,"#");
+        for (boolean reference : new boolean[]{false,true}) {
+            List<String> expected = null, expectedAudit = null;
+            for (int size : new int[]{2,Integer.MAX_VALUE}) {
+                String prefix = (reference ? "reference-" : "production-") + size;
+                var options = new QSetTestRunner.Options(QSetTestMethod.BURDEN,sets,directory.resolve(prefix+".csv"),
+                    directory.resolve(prefix+".tsv"),directory.resolve(prefix+".checkpoint"),1,
+                    QSetTestPolicy.unfiltered(QMissingValuePolicy.MEAN),false,false,"none",0,size,null,0,0);
+                if (reference) QSetTestRunner.run(g,identity(8),y,identity(8),design(),definitions,options);
+                else QSetTestEngine.run(g,identity(8),y,identity(8),design(),definitions,options,
+                    new QeQTLAnalysisConfig(java.util.Map.of()),null,null);
+                List<String> result = Files.readAllLines(options.output()), audit = Files.readAllLines(options.auditOutput());
+                assertEquals(3,result.size());
+                assertEquals(3,audit.size());
+                if (expected != null) {
+                    assertEquals(expected,result);
+                    assertEquals(expectedAudit,audit);
+                }
+                expected = result;
+                expectedAudit = audit;
+            }
+        }
     }
 
     @Test

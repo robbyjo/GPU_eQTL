@@ -17,6 +17,8 @@
  */
 package gov.nih.parallel;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 /**
  * 
  * @author Roby Joehanes
@@ -30,9 +32,17 @@ public class QSimpleParallelJob implements IGenericParallelJob
 		mCounter,
 		mLock;
 	protected int mID;
+	private final AtomicReference<Throwable> failure;
 
 	protected QSimpleParallelJob(int id, IJobOwner owner, ISimpleParallelJob job, QSynchronizedCounter counter, QSynchronizedCounter lock)
 	{
+		this(id, owner, job, counter, lock, null);
+	}
+
+	QSimpleParallelJob(int id, IJobOwner owner, ISimpleParallelJob job, QSynchronizedCounter counter,
+		QSynchronizedCounter lock, AtomicReference<Throwable> failure)
+	{
+		this.failure = failure;
 		setOwner(owner);
 		mJob = job;
 		mCounter = counter;
@@ -42,24 +52,20 @@ public class QSimpleParallelJob implements IGenericParallelJob
 
 	public void execute()
 	{
-		//System.out.println("In " + mID);
-		int iterNo = mCounter.next();
-		if (iterNo >= 0)
-		{
-			do
-			{
-				if ((!mJob.execute(iterNo)) || (mOwner != null && mOwner.isCanceled()))
+		try {
+			for (int iterNo = mCounter.next(); iterNo >= 0; iterNo = mCounter.next()) {
+				if (!mJob.execute(iterNo) || (mOwner != null && mOwner.isCanceled()))
 					break;
-				iterNo = mCounter.next();
-			} while (iterNo >= 0);
+			}
+		} catch (RuntimeException | Error e) {
+			if (failure == null) throw e;
+			failure.compareAndSet(null, e);
+		} finally {
+			synchronized (mLock) {
+				mLock.next();
+				mLock.notifyAll();
+			}
 		}
-
-		mLock.next();
-		synchronized (mLock)
-		{
-			mLock.notifyAll();
-		}
-		//System.out.println("Out " + mID);
 	}
 
 	public void setOwner(IJobOwner owner)

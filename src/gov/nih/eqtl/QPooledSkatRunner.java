@@ -28,7 +28,8 @@ final class QPooledSkatRunner {
     }
 
     static void run(QeQTLAnalysisConfig config,QPooledPedigreeModel model,QVariantSetTable definitions,
-            QMatrixRowSource genotypes,int[] columns,QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts) throws Exception {
+            QMatrixRowSource genotypes,int[] columns,QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts,
+            QPooledResultCheckpoint.InputIdentity inputs) throws Exception {
         double[] ceilings = cutoffs(config);
         boolean direct = "direct".equals(config.get("pooled_skat_schedule"));
         int size = config.getSetBlockSize()==0 ? 2 : config.getSetBlockSize();
@@ -55,7 +56,7 @@ final class QPooledSkatRunner {
              var ops=new QSetMatrixOperations(contexts,"cpu".equals(config.get("residualization")));
              var algebra=SpectralLinearAlgebra.open()) {
             String identity="pooled-skat-v2-original-units;"+definitions.signature()+";"+model.engine()+";"+ops.executionSignature()+";"+algebra.identity();
-            String signature=QMixedModelRunner.signature(config,columns,traitColumns,identity);
+            String signature=inputs.signature(config,traitColumns,identity,cp);
             try (var results=QPooledResultCheckpoint.open(cp,signature,total,config.getResume());
                  var audits=QPooledResultCheckpoint.open(cp.resolve("audit"),"audit;"+signature,total,config.getResume(),Path.of(cp+".uncommitted/audit"));
                  var raw=genotypes instanceof QRawMatrixCache existing ? existing :
@@ -94,7 +95,7 @@ final class QPooledSkatRunner {
                     }
                     if (fit!=null) System.out.println("Pooled SKAT null source="+(fit.reused?"cache":"computed"));
                 }
-                if (reader.readBlock(1)!=null || !signature.equals(QMixedModelRunner.signature(config,columns,traitColumns,identity))
+                if (reader.readBlock(1)!=null || !signature.equals(inputs.signature(config,traitColumns,identity,cp))
                         || !definitionStamp(config).equals(defStamp)) throw new IOException("Pooled SKAT inputs changed");
                 audits.assemble(audit,AUDIT);results.assemble(out,HEADER);
                 if (config.getKeepCheckpoints()) { audits.compactCompleted();results.compactCompleted(); }

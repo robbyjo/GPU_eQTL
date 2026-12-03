@@ -122,29 +122,29 @@ final class QGenotypeOuterPatternQcCheckpoint {
                 + " patterns; expected " + patternCount);
         Path partial = partial(blockNumber);
         Files.deleteIfExists(partial);
-        boolean complete = false;
         CheckedOutputStream checked = new CheckedOutputStream(
             new BufferedOutputStream(Files.newOutputStream(partial)), new CRC32());
-        try (DataOutputStream output = new DataOutputStream(checked)) {
-            output.writeInt(MAGIC);
-            output.writeInt(VERSION);
-            output.writeInt(blockNumber);
-            output.writeInt(patternCount);
-            for (int pattern = 0; pattern < patternCount; pattern++) {
-                output.writeLong(counts.inputVariants()[pattern]);
-                output.writeLong(counts.includedVariants()[pattern]);
-                output.writeLong(counts.monomorphicVariants()[pattern]);
-                output.writeLong(counts.belowMinimumMaf()[pattern]);
-                output.writeLong(counts.belowMinimumMac()[pattern]);
-                output.writeLong(counts.noCallVariants()[pattern]);
-                output.writeLong(counts.missingGenotypes()[pattern]);
+        try {
+            try (DataOutputStream output = new DataOutputStream(checked)) {
+                output.writeInt(MAGIC);
+                output.writeInt(VERSION);
+                output.writeInt(blockNumber);
+                output.writeInt(patternCount);
+                for (int pattern = 0; pattern < patternCount; pattern++) {
+                    output.writeLong(counts.inputVariants()[pattern]);
+                    output.writeLong(counts.includedVariants()[pattern]);
+                    output.writeLong(counts.monomorphicVariants()[pattern]);
+                    output.writeLong(counts.belowMinimumMaf()[pattern]);
+                    output.writeLong(counts.belowMinimumMac()[pattern]);
+                    output.writeLong(counts.noCallVariants()[pattern]);
+                    output.writeLong(counts.missingGenotypes()[pattern]);
+                }
+                output.writeLong(checked.getChecksum().getValue());
+                output.flush();
             }
-            output.writeLong(checked.getChecksum().getValue());
-            output.flush();
-            complete = true;
+            moveAtomically(partial, part(blockNumber));
         } finally {
-            if (complete) moveAtomically(partial, part(blockNumber));
-            else Files.deleteIfExists(partial);
+            Files.deleteIfExists(partial);
         }
     }
 
@@ -167,30 +167,30 @@ final class QGenotypeOuterPatternQcCheckpoint {
         Path parent = output.getParent();
         if (parent != null) Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, output.getFileName().toString(), ".partial");
-        boolean complete = false;
-        try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
-            writer.write("pattern_id\ttrait_rows\tobserved_samples\tinput_variants"
-                + "\tincluded_variants\tmonomorphic_variants\tbelow_min_maf\tbelow_min_mac"
-                + "\tno_call_variants\tmissing_genotypes\tfrequency_scope\tstatistics_cache\treused");
-            writer.newLine();
-            for (QTraitPatternModelSet.Model model : models.models()) {
-                if (!model.estimable()) continue;
-                int id = model.id;
-                writer.write(id + "\t" + model.traitRows + "\t" + model.observed.length
-                    + "\t" + totals.inputVariants()[id]
-                    + "\t" + totals.includedVariants()[id]
-                    + "\t" + totals.monomorphicVariants()[id]
-                    + "\t" + totals.belowMinimumMaf()[id]
-                    + "\t" + totals.belowMinimumMac()[id]
-                    + "\t" + totals.noCallVariants()[id]
-                    + "\t" + totals.missingGenotypes()[id]
-                    + "\t" + frequencyScope + "\t" + directory + "\t" + reusedAtStart);
+        try {
+            try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+                writer.write("pattern_id\ttrait_rows\tobserved_samples\tinput_variants"
+                    + "\tincluded_variants\tmonomorphic_variants\tbelow_min_maf\tbelow_min_mac"
+                    + "\tno_call_variants\tmissing_genotypes\tfrequency_scope\tstatistics_cache\treused");
                 writer.newLine();
+                for (QTraitPatternModelSet.Model model : models.models()) {
+                    if (!model.estimable()) continue;
+                    int id = model.id;
+                    writer.write(id + "\t" + model.traitRows + "\t" + model.observed.length
+                        + "\t" + totals.inputVariants()[id]
+                        + "\t" + totals.includedVariants()[id]
+                        + "\t" + totals.monomorphicVariants()[id]
+                        + "\t" + totals.belowMinimumMaf()[id]
+                        + "\t" + totals.belowMinimumMac()[id]
+                        + "\t" + totals.noCallVariants()[id]
+                        + "\t" + totals.missingGenotypes()[id]
+                        + "\t" + frequencyScope + "\t" + directory + "\t" + reusedAtStart);
+                    writer.newLine();
+                }
             }
-            complete = true;
+            moveAtomically(temporary, output);
         } finally {
-            if (complete) moveAtomically(temporary, output);
-            else Files.deleteIfExists(temporary);
+            Files.deleteIfExists(temporary);
         }
         System.out.println("Genotype-outer pattern variant QC: " + output
             + " (pattern MAF >= " + minimumMaf + ", MAC >= " + minimumMac

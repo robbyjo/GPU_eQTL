@@ -82,9 +82,11 @@ public final class GpuRuntime {
 				contexts.add(device.openContext());
 			}
 			return contexts.toArray(new GpuContext[contexts.size()]);
-		} catch (RuntimeException e) {
-			for (GpuContext context : contexts) {
-				context.close();
+		} catch (RuntimeException | LinkageError e) {
+			try {
+				GpuContextPool.closeAll(contexts);
+			} catch (GpuException cleanupFailure) {
+				e.addSuppressed(cleanupFailure);
 			}
 			throw e;
 		}

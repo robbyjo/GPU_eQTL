@@ -18,6 +18,35 @@ import org.junit.jupiter.api.io.TempDir;
 
 class QCacheManagerTest {
     @Test
+    void rejectsReportCollisionBeforeMovingAnyCache(@TempDir Path root) throws Exception {
+        Path manifest = root.resolve("manifest.properties");
+        Files.writeString(manifest, "signature=analysis");
+        Path stale = Files.writeString(root.resolve("input.qcache"), "cache");
+        Files.setLastModifiedTime(stale, FileTime.from(Instant.EPOCH));
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+            () -> QCacheManager.run(new QCacheManager.Options(root, manifest, true, true, 1)));
+        assertEquals("signature=analysis", Files.readString(manifest));
+        assertTrue(Files.exists(stale));
+    }
+
+    @Test
+    void preservesCompletedAndInterruptedPartsInsideCacheRoot(@TempDir Path root) throws Exception {
+        Path checkpoint = Files.createDirectory(root.resolve("checkpoint"));
+        Path committed = checkpoint.resolve("block-00000000.part");
+        Path interrupted = checkpoint.resolve("block-00000001.partial");
+        Path scratch = root.resolve("matrix.qcache123456789.partial");
+        for (Path path : java.util.List.of(committed, interrupted, scratch)) {
+            Files.writeString(path, "preserved bytes");
+            Files.setLastModifiedTime(path, FileTime.from(Instant.EPOCH));
+        }
+        var result = QCacheManager.run(new QCacheManager.Options(root, null, true, true, 1));
+        assertEquals(1, result.moved());
+        assertTrue(Files.exists(committed));
+        assertTrue(Files.exists(interrupted));
+        assertFalse(Files.exists(scratch));
+    }
+
+    @Test
     void inventoriesAndRecoverablyPrunesOnlyUnlockedKnownArtifacts(@TempDir Path root)
         throws Exception {
         Path stale = root.resolve("matrix.qcache");

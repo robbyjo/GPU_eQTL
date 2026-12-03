@@ -217,6 +217,19 @@ class QVariantMatrixSourceTest {
     }
 
     @Test
+    void extremeHweTailMatchesConditionalAllelePairings() {
+        // Zero heterozygotes is the unique least probable table when 100 copies
+        // of each allele are paired into 100 individuals: C(100,50) / C(200,100).
+        double expected = 1.114224180581451e-30;
+        assertEquals(expected, QVariantMatrixSource.hardyWeinbergExact(50, 0, 50),
+            expected * 2e-14);
+        // Two rare copies in a very large cohort form a homozygote with probability 1/(2N-1).
+        double rarePair = 1.0 / (2L * Integer.MAX_VALUE - 1);
+        assertEquals(rarePair, QVariantMatrixSource.hardyWeinbergExact(Integer.MAX_VALUE - 1, 0, 1),
+            rarePair * 2e-14);
+    }
+
+    @Test
     void sequentialAndParallelQcProduceIdenticalOrderedResults() throws Exception {
         Path sequentialQc = temporaryDirectory.resolve("sequential-qc.tsv");
         Path parallelQc = temporaryDirectory.resolve("parallel-qc.tsv");
@@ -261,6 +274,53 @@ class QVariantMatrixSourceTest {
         assertTrue(parallel.averageQcWorkerConcurrency() > 0);
         assertEquals(sequential.summary(), parallel.summary());
         assertArrayEquals(Files.readAllBytes(sequentialQc), Files.readAllBytes(parallelQc));
+    }
+
+    @Test
+    void rejectsSourceChangeDuringAnOpenVariantPass() throws Exception {
+        Path input = gzipFixture();
+        var source = new QVariantMatrixSource(input, options(QVariantMatrixSource.Format.VCF,
+            QVariantMatrixSource.GenotypeField.DS, QVariantMatrixSource.MissingPolicy.MEAN,
+            0, 0, null));
+        try (var reader = source.open(null)) {
+            Files.setLastModifiedTime(input, java.nio.file.attribute.FileTime.fromMillis(
+                Files.getLastModifiedTime(input).toMillis() + 60_000));
+            assertThrows(IOException.class, () -> reader.readBlock(100));
+        }
+    }
+
+    @Test
+    void reorderedFractionalDosagesMatchScalarQcAndPreserveGtOnlyHwe() throws Exception {
+        Path genotype = temporaryDirectory.resolve("fractional.vcf");
+        Files.writeString(genotype, """
+            ##fileformat=VCFv4.2
+            ##contig=<ID=1,length=1000>
+            ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+            ##FORMAT=<ID=DS,Number=1,Type=Float,Description="Dosage">
+            #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB\tC\tD
+            1\t10\tv1\tA\tG\t.\tPASS\t.\tGT:DS\t0/0:0.1\t0/1:0.2\t1/1:0.3\t./.:.
+            1\t20\tv2\tC\tT\t.\tPASS\t.\tGT\t0/0\t0/1\t1/1\t./.
+            """);
+        Path sequential = temporaryDirectory.resolve("one.tsv");
+        Path parallel = temporaryDirectory.resolve("four.tsv");
+        for (int threads : new int[]{1, 4}) {
+            var variants = QVariantMatrixSource.openForAlignment(genotype, options(
+                QVariantMatrixSource.Format.VCF, QVariantMatrixSource.GenotypeField.DS,
+                QVariantMatrixSource.MissingPolicy.MEAN, 0, 0, threads == 1 ? sequential : parallel, threads));
+            int[] order = {2, 1, 0, 3};
+            variants.selectAnalysisSamples(order);
+            assertTrue(variants.metadata().cacheSignatureTag()
+                .contains(QVariantMatrixSource.ALIGNED_DS_QC_SIGNATURE));
+            try (var reader = variants.open(order)) {
+                var block = reader.readBlock(2);
+                assertArrayEquals(new String[]{"1:10:A:G"}, block.rowIds());
+                assertArrayEquals(new double[]{0.3, 0.2, 0.1, (0.3 + 0.2 + 0.1) / 3}, block.values()[0]);
+            }
+        }
+        assertArrayEquals(Files.readAllBytes(sequential), Files.readAllBytes(parallel));
+        String[] noDosages = Files.readAllLines(sequential).get(2).split("\t");
+        assertArrayEquals(new String[]{"1.0", "3", "1", "1", "1"},
+            java.util.Arrays.copyOfRange(noDosages, 16, 21));
     }
 
     @Test

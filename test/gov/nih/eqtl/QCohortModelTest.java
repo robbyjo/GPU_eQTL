@@ -61,6 +61,7 @@ class QCohortModelTest {
         run(root.resolve("resident-run"), covariates, definitions, resident, false);
         run(root.resolve("streamed-run"), covariates, definitions, streamed, true);
         assertArrayEquals(Files.readAllBytes(resident), Files.readAllBytes(streamed));
+        assertTrue(Files.readString(resident).contains("\"rs,1\"\"a\",iso1,"));
         assertTrue(Files.readString(Path.of(streamed + ".cohorts.tsv"))
             .contains("B\t4\t2\tcompound-symmetry"));
     }
@@ -91,8 +92,9 @@ class QCohortModelTest {
     private static void run(Path runRoot, Path covariates, Path definitions,
         Path output, boolean stream) throws Exception {
         Files.createDirectories(runRoot);
-        Path genotype = Path.of("test/resources/eqtl-reference/genotype.csv")
-            .toAbsolutePath().normalize();
+        Path genotype = runRoot.resolve("genotype.csv");
+        String rows = Files.readString(Path.of("test/resources/eqtl-reference/genotype.csv"));
+        Files.writeString(genotype, rows.replace("rs1,", "\"rs,1\"\"a\","));
         Path expression = Path.of("test/resources/eqtl-reference/expression.csv")
             .toAbsolutePath().normalize();
         Map<String, String> values = new LinkedHashMap<>();

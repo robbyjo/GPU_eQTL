@@ -20,7 +20,8 @@ class QTraitPatternCheckpointTest {
         Path root = directory.resolve("checkpoint");
         QTraitPatternCheckpoint first = QTraitPatternCheckpoint.open(
             root, "signature", 2, false, true);
-        Files.writeString(first.groupOutput(1), "header\ngroup1\n");
+        String row = "\"group\n1\",0.5" + System.lineSeparator();
+        Files.writeString(first.groupOutput(1), "header" + System.lineSeparator() + row);
         first.commitResultFromOutput(1);
         first.commitQcLine(1, "qc1");
         first.commitEmptyResult(0);
@@ -35,7 +36,7 @@ class QTraitPatternCheckpointTest {
         Path qc = directory.resolve("qc.tsv");
         resumed.assembleResults(results, "header");
         resumed.assembleQc(qc, "qc-header");
-        assertEquals("header" + System.lineSeparator() + "group1" + System.lineSeparator(),
+        assertEquals("header" + System.lineSeparator() + row,
             Files.readString(results));
         assertEquals("qc-header" + System.lineSeparator() + "qc0" + System.lineSeparator()
             + "qc1" + System.lineSeparator(), Files.readString(qc));

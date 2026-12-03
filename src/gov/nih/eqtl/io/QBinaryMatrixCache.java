@@ -73,20 +73,34 @@ public final class QBinaryMatrixCache implements QPreparedMatrix, AutoCloseable 
                 throw new IOException("Matrix cache kind mismatch in " + path);
             if (!signature.equals(expectedSignature))
                 throw new IOException("Matrix cache signature mismatch in " + path);
+            long dataStart = file.getFilePointer();
+            long fileLength = file.length();
             if (sampleCount <= 0 || rowCount <= 0 || rowCount > Integer.MAX_VALUE
-                || indexOffset <= file.getFilePointer() || indexOffset >= file.length())
+                || indexOffset <= dataStart || indexOffset >= fileLength)
                 throw new IOException("Invalid matrix cache header in " + path);
 
+            long minimumRecordBytes = Integer.BYTES + Double.BYTES
+                + (long) sampleCount * Double.BYTES + Long.BYTES;
+            long maximumRecordBytes = Math.min(Integer.MAX_VALUE, minimumRecordBytes + 16 * 1024 * 1024);
+            long indexBytes = Integer.BYTES + Long.BYTES + rowCount * Long.BYTES;
+            if (indexBytes != fileLength - indexOffset
+                || minimumRecordBytes > (indexOffset - dataStart) / rowCount)
+                throw new IOException("Matrix cache dimensions do not fit file " + path);
             file.seek(indexOffset);
             if (file.readInt() != INDEX_MAGIC || file.readLong() != rowCount)
                 throw new IOException("Invalid matrix cache index in " + path);
+            long recordStart = file.readLong();
+            if (recordStart != dataStart)
+                throw new IOException("Invalid first row offset in matrix cache " + path);
             rowOffsets = new long[(int) rowCount];
-            long previous = -1;
             for (int i = 0; i < rowOffsets.length; i++) {
-                rowOffsets[i] = file.readLong();
-                if (rowOffsets[i] <= previous || rowOffsets[i] >= indexOffset)
-                    throw new IOException("Invalid row offset in matrix cache " + path);
-                previous = rowOffsets[i];
+                long recordEnd = i + 1 == rowOffsets.length ? indexOffset : file.readLong();
+                if (recordEnd <= recordStart || recordEnd > indexOffset
+                    || recordEnd - recordStart < minimumRecordBytes
+                    || recordEnd - recordStart > maximumRecordBytes)
+                    throw new IOException("Invalid row extent in matrix cache " + path);
+                rowOffsets[i] = recordStart;
+                recordStart = recordEnd;
             }
         } catch (IOException | RuntimeException e) {
             file.close();
@@ -153,7 +167,6 @@ public final class QBinaryMatrixCache implements QPreparedMatrix, AutoCloseable 
 		QPreparedMatrix source, int rowsPerBuildBlock) throws IOException {
 		Path temporary = Files.createTempFile(cachePath.getParent(),
 			cachePath.getFileName().toString(), ".partial");
-		boolean complete = false;
 		try (RandomAccessFile output = new RandomAccessFile(temporary.toFile(), "rw")) {
 			output.writeInt(MAGIC);
 			output.writeInt(VERSION);
@@ -198,11 +211,11 @@ public final class QBinaryMatrixCache implements QPreparedMatrix, AutoCloseable 
 			output.seek(rowCountPosition); output.writeLong(written);
 			output.seek(indexOffsetPosition); output.writeLong(indexOffset);
 			output.getFD().sync();
-			complete = true;
-		} finally {
-			if (complete) moveAtomically(temporary, cachePath);
-			else Files.deleteIfExists(temporary);
+		} catch (IOException | RuntimeException | Error failure) {
+			Files.deleteIfExists(temporary);
+			throw failure;
 		}
+		moveAtomically(temporary, cachePath);
 	}
 
 	private static void reportPreparedProgress(String kind, int written, int total,
@@ -226,7 +239,6 @@ public final class QBinaryMatrixCache implements QPreparedMatrix, AutoCloseable 
 		int rowsPerBuildBlock, QeQTLPreprocessor.Residualizer residualizer) throws IOException {
         Path parent = cachePath.toAbsolutePath().getParent();
         Path temporary = Files.createTempFile(parent, cachePath.getFileName().toString(), ".partial");
-        boolean complete = false;
         try (RandomAccessFile output = new RandomAccessFile(temporary.toFile(), "rw");
              QMatrixRowSource.BlockReader reader = source.open(columnOrder)) {
             output.writeInt(MAGIC);
@@ -284,14 +296,11 @@ public final class QBinaryMatrixCache implements QPreparedMatrix, AutoCloseable 
             output.seek(indexOffsetPosition);
             output.writeLong(indexOffset);
             output.getFD().sync();
-            complete = true;
-        } finally {
-            if (complete) {
-                moveAtomically(temporary, cachePath);
-            } else {
-                Files.deleteIfExists(temporary);
-            }
+        } catch (IOException | RuntimeException | Error failure) {
+            Files.deleteIfExists(temporary);
+            throw failure;
         }
+        moveAtomically(temporary, cachePath);
 	}
 
 	private static int preparationConcurrency(QeQTLPreprocessor.Residualizer residualizer,
@@ -477,7 +486,7 @@ public final class QBinaryMatrixCache implements QPreparedMatrix, AutoCloseable 
         update(digest, degreesOfFreedomOffset);
         update(digest, errorDegreesOfFreedom);
         update(digest, Double.doubleToLongBits(rSquaredThreshold));
-        update(digest, simplify ? 1 : 0);
+        update(digest, gov.nih.eqtl.QeQTLStatistics.outputFormatVersion(simplify, rSquaredOnly));
         update(digest, rSquaredOnly ? 1 : 0);
         update(digest, precision.optionName());
 		update(digest, includeSampleStatistics ? 1 : 0);

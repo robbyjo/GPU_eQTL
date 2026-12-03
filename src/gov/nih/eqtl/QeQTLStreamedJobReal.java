@@ -11,6 +11,7 @@ package gov.nih.eqtl;
 
 import static gov.nih.gpu.GpuRuntime.DEFAULT_ALIGNMENT;
 import static gov.nih.utils.QStringUtils.sLn;
+import static gov.nih.utils.QStringUtils.csvField;
 
 import java.io.IOException;
 import java.io.Writer;
@@ -98,6 +99,8 @@ final class QeQTLStreamedJobReal implements Runnable {
             genotype.values().length, (long) genotype.values().length * sampleCount * precision.bytes());
 
         for (long offset = 0; offset < expressionCache.rowCount(); offset += expressionCapacity) {
+            if (Thread.currentThread().isInterrupted())
+                throw new java.util.concurrent.CancellationException("Streamed association interrupted");
             long cacheReadStarted = profiler.start();
             PreparedBlock expression = expressionCache.readBlock(offset, expressionCapacity);
             profiler.record(QeQTLProfiler.Phase.EXPRESSION_CACHE_READ, cacheReadStarted,
@@ -188,27 +191,27 @@ final class QeQTLStreamedJobReal implements Runnable {
 
     private void appendResult(StringBuilder output, PreparedBlock snps, PreparedBlock traits,
         int snp, int trait, double correlation) {
-        QeQTLStatistics.Result result = QeQTLStatistics.calculate(correlation,
-            traits.standardDeviations()[trait], snps.standardDeviations()[snp],
-            errorDegreesOfFreedom, degreesOfFreedomOffset);
-        double rSquared = result.rSquared();
+        double rSquared = correlation * correlation;
         if (!QeQTLAnalysis.rsqOnly) {
+            QeQTLStatistics.Result result = QeQTLStatistics.calculate(correlation,
+                traits.standardDeviations()[trait], snps.standardDeviations()[snp],
+                errorDegreesOfFreedom, degreesOfFreedomOffset);
             double effect = result.effect();
             double t = result.tStatistic();
             double p = result.log10P();
             if (QeQTLAnalysis.simplifyResult) {
-                rSquared = Math.round(rSquared * 10000) / 10000.0;
-                effect = Math.round(effect * 10000) / 10000.0;
-                t = Math.round(Math.abs(t) * 10000) / 10000.0;
-                p = Math.round(p * 10000) / 10000.0;
+                rSquared = QeQTLStatistics.roundForOutput(rSquared);
+                effect = QeQTLStatistics.roundForOutput(effect);
+                t = QeQTLStatistics.roundForOutput(Math.abs(t));
+                p = QeQTLStatistics.roundForOutput(p);
                 t = Math.copySign(t, correlation);
             }
-            output.append(snps.rowIds()[snp]).append(',').append(traits.rowIds()[trait]).append(',')
+            output.append(csvField(snps.rowIds()[snp])).append(',').append(csvField(traits.rowIds()[trait])).append(',')
                 .append(rSquared).append(',').append(effect).append(',').append(t).append(',').append(p);
         } else {
             if (QeQTLAnalysis.simplifyResult)
-                rSquared = Math.round(rSquared * 10000) / 10000.0;
-            output.append(snps.rowIds()[snp]).append(',').append(traits.rowIds()[trait]).append(',')
+                rSquared = QeQTLStatistics.roundForOutput(rSquared);
+            output.append(csvField(snps.rowIds()[snp])).append(',').append(csvField(traits.rowIds()[trait])).append(',')
                 .append(rSquared).append(correlation < 0 ? ",-" : ",+");
         }
         if (includeSampleStatistics)
