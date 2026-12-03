@@ -2,7 +2,7 @@
 package gov.nih.gpu;
 
 /** A reusable allocation owned by one exclusive device context. */
-public abstract class NativeBuffer<T> implements AutoCloseable {
+public abstract class NativeBuffer<T> implements GpuResource {
 	private T handle;
 	private long capacity;
 

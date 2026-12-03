@@ -18,14 +18,16 @@ public final class QMixedModelRunner {
     public static void run(QeQTLAnalysisConfig config, QMixedModel model,
         QMatrixRowSource genotypes, int[] genotypeColumns, QMatrixRowSource traits,
         int[] traitColumns, GpuContext[] contexts) throws Exception {
-        run(config, model, genotypes, genotypeColumns, traits, traitColumns, contexts, null);
+        String dosageSuffix = genotypes instanceof QVariantMatrixSource variants
+            ? variants.alignedDosageSignatureSuffix() : "";
+        run(config, model, genotypes, genotypeColumns, traits, traitColumns, contexts, null, dosageSuffix);
     }
 
     static void run(QeQTLAnalysisConfig config, QMixedModel model,
         QMatrixRowSource genotypes, int[] genotypeColumns, QMatrixRowSource traits,
-        int[] traitColumns, GpuContext[] contexts, int[] reorderedVariantColumns) throws Exception {
+        int[] traitColumns, GpuContext[] contexts, int[] reorderedVariantColumns, String dosageSuffix) throws Exception {
         String sourceStamp = sourceStamp(config);
-        String execution = execution(contexts);
+        String execution = execution(contexts) + dosageSuffix;
         // An aligned raw cache uses identity read columns. Bind warm and cold scans to the
         // same original selection and reject older checkpoints that could apply it twice.
         int[] signatureColumns = genotypeColumns;
@@ -158,7 +160,7 @@ public final class QMixedModelRunner {
             digest.update(QVariantMatrixSource.BCF_READER_SIGNATURE.getBytes(StandardCharsets.UTF_8));
         digest.update(execution.getBytes(StandardCharsets.UTF_8));
         Map<String,String> settings = new TreeMap<>(config.asMap());
-        for (String key : List.of("resume", "keep_checkpoints", "rebuild_cache", "profile", "profile_output")) settings.remove(key);
+        for (String key : List.of("resume", "keep_checkpoints", "rebuild_cache", "profile", "profile_output", "ini.file")) settings.remove(key);
         for (var entry : settings.entrySet()) digest.update((entry.getKey()+"="+entry.getValue()+"\n").getBytes(StandardCharsets.UTF_8));
         digest.update(Arrays.toString(genotypeColumns).getBytes(StandardCharsets.UTF_8));
         digest.update(Arrays.toString(traitColumns).getBytes(StandardCharsets.UTF_8));

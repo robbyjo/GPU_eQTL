@@ -796,9 +796,6 @@ public class QeQTLAnalysis implements IJobOwner
 				? Path.of(config.getOutputFilename() == null
 					? genotypeFilename + ".variants.tsv" : config.getOutputFilename() + ".variants.tsv")
 				: Path.of(config.getVariantQcOutputFilename());
-			if (config.getOutputFilename() != null && qcOutput.toAbsolutePath().normalize().equals(
-				Path.of(config.getOutputFilename()).toAbsolutePath().normalize()))
-				throw new IllegalArgumentException("Variant QC output must differ from association output");
 			QVariantMatrixSource.Options variantOptions = new QVariantMatrixSource.Options(
 				QVariantMatrixSource.Format.parse(genotypeFormat, Path.of(genotypeFilename)),
 				QVariantMatrixSource.GenotypeField.parse(config.getGenotypeField()),
@@ -825,6 +822,9 @@ public class QeQTLAnalysis implements IJobOwner
 				Path.of(genotypeFilename), variantOptions);
 			genotypeSource = variantSource;
 		}
+		Path missingnessOutput = missingnessOutput(genotypeFilename);
+		QAnalysisPaths.validate(config, genotypeFilename, expressionFilename, covariateFilename,
+			variantSource == null ? null : variantSource.variantIndex(), variantQcOutput, missingnessOutput, cohortDefinitions);
 		QMatrixRowSource expressionSource = new QDelimitedMatrixSource(
 			Path.of(expressionFilename), cCommonDelimiter, "#");
 		String[] sourceGenotypeSampleIds = genotypeSource.metadata().sampleIds();
@@ -965,10 +965,6 @@ public class QeQTLAnalysis implements IJobOwner
 			predictorColumnOrder, missingnessCacheDirectory, config.getRebuildCache());
 		QMissingnessScan traitScan = QMissingnessScan.scanOrLoad("trait", expressionSource,
 			alignment.expressionColumnOrder(), missingnessCacheDirectory, config.getRebuildCache());
-		Path missingnessOutput = missingnessOutput(genotypeFilename);
-		if (config.getOutputFilename() != null && missingnessOutput.equals(
-			Path.of(config.getOutputFilename()).toAbsolutePath().normalize()))
-			throw new IllegalArgumentException("Missingness QC output must differ from association output");
 		QMissingnessReport.write(missingnessOutput, predictorScan, predictorType, predictorMissing,
 			traitScan, traitType, traitMissing, covariateMissingness, covariateMissing,
 			canonicalSampleIds, fullAlignment);
@@ -1037,6 +1033,7 @@ public class QeQTLAnalysis implements IJobOwner
 			covariateModel = modelValues;
 		}
 		QeQTLAnalysisConfig mixedRunConfig = config;
+		String dosageSuffix = variantSource == null ? "" : variantSource.alignedDosageSignatureSuffix();
 		if (!config.getMixedModel().equals("none") && variantSource != null
 			&& variantSource.regions() != null && config.getVariantIndexFilename() == null) {
 			// Pin the actual query index for both full-content signatures and mid-run change checks.
@@ -1046,7 +1043,7 @@ public class QeQTLAnalysis implements IJobOwner
 		if (!config.getMixedModel().equals("none") && !preprocessOnly && !config.getAnalysisMethod().isSetTest()) {
 			if(config.getMixedNullFitter().equals("pedigree-block")) {
 				QPooledPedigreeModel pooled=QPooledPedigreeModel.create(config,covariateModel,covariates,retainedCovariateRows,canonicalSampleIds);
-				if(config.getValidateOnly()){QPooledScoreRunner.validate(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder());return;}
+				if(config.getValidateOnly()){QPooledScoreRunner.validate(config,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),dosageSuffix);return;}
 				var inputIdentity = QPooledResultCheckpoint.InputIdentity.of(variantSource,alignment,predictorColumnOrder);
 				if(config.isConditionalSelection())QPooledConditionalRunner.run(mixedRunConfig,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts,inputIdentity);
 				else QPooledScoreRunner.run(mixedRunConfig,pooled,unfilledPredictorSource,predictorColumnOrder,expressionSource,alignment.expressionColumnOrder(),mContexts,inputIdentity);
@@ -1063,7 +1060,7 @@ public class QeQTLAnalysis implements IJobOwner
 			int[] reorderedVariantColumns = variantSource != null && alignment.genotypeReorderedCount() > 0
 				? alignment.genotypeColumnOrder() : null;
 			QMixedModelRunner.run(mixedRunConfig, mixed, genotypeSource, predictorColumnOrder,
-				expressionSource, alignment.expressionColumnOrder(), mContexts, reorderedVariantColumns);
+				expressionSource, alignment.expressionColumnOrder(), mContexts, reorderedVariantColumns, dosageSuffix);
 			return;
 		}
 		QSetTestMethod setTestMethod = config.getAnalysisMethod();
@@ -1100,7 +1097,7 @@ public class QeQTLAnalysis implements IJobOwner
 				var pooled = QPooledPedigreeModel.create(config, setDesign, covariates, retainedCovariateRows, canonicalSampleIds);
 				if (config.getValidateOnly()) {
 					QPooledScoreRunner.validate(config, pooled, unfilledPredictorSource, predictorColumnOrder,
-						expressionSource, alignment.expressionColumnOrder());
+						expressionSource, alignment.expressionColumnOrder(), dosageSuffix);
 				} else {
 					QPooledSkatRunner.run(mixedRunConfig, pooled, setDefinitions, unfilledPredictorSource, predictorColumnOrder,
 						expressionSource, alignment.expressionColumnOrder(), mContexts,

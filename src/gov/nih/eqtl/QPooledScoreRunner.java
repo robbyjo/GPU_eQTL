@@ -18,9 +18,9 @@ final class QPooledScoreRunner {
     private static final String HEADER="SNP,Probe,N,DF,Effect,SE,Statistic,log10P,Test,Status,VarianceComponents,REMLLogLik,Iterations,MaxProjectedScore,Rank";
     private static final String AUDIT="Trait\tN\tRank\tCohortN\tTestedVariants\tDegenerateVariants\tStatus\tVarianceComponents\tREMLLogLik\tMaxProjectedScore\tIdentityReduction";
     static void validate(QeQTLAnalysisConfig config,QPooledPedigreeModel model,QMatrixRowSource genotypes,int[] genotypeColumns,
-        QMatrixRowSource traits,int[] traitColumns)throws Exception {
+        QMatrixRowSource traits,int[] traitColumns,String dosageSuffix)throws Exception {
         boolean conditional=config.isConditionalSelection();
-        QConditionalCisResults prior=QConditionalCisResults.load(config);
+        QConditionalCisResults prior=QConditionalCisResults.load(config,dosageSuffix);
         String[] sourceIds=null;
         Set<String> requested=conditional?QPooledConditionalRunner.readRequested(config.getConditionalTraitsFilename()):null,found=new HashSet<>();
         CisIndex cis=null;

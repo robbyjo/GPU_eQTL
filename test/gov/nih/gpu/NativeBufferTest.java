@@ -8,6 +8,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class NativeBufferTest {
 	@Test
+	void teardownReleasesOtherResourcesAfterDriverFailures() {
+		List<String> released = new ArrayList<>();
+		RuntimeException first = new GpuException("buffer failed");
+		LinkageError second = new UnsatisfiedLinkError("module failed");
+		GpuException error = assertThrows(GpuException.class, () -> GpuResource.closeAll(
+			() -> { throw first; }, () -> released.add("second buffer"),
+			() -> { throw second; }, () -> released.add("context")));
+		assertEquals(List.of("second buffer", "context"), released);
+		assertSame(first, error.getCause());
+		assertArrayEquals(new Throwable[] {second}, error.getSuppressed());
+	}
+
+	@Test
 	void failedGrowthLeavesNoFreedHandleAndCanRetrySmaller() {
 		List<Long> freed = new ArrayList<>();
 		NativeBuffer<Long> buffer = new NativeBuffer<>() {

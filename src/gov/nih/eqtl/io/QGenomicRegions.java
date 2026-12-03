@@ -121,8 +121,11 @@ public final class QGenomicRegions {
                 }
             }
         }
-        if (parsed.isEmpty())
+        if (parsed.isEmpty()) {
+            if (regionFile != null || inline != null)
+                throw new IOException("The supplied region selection contains no intervals");
             return null;
+        }
         if (availableContigs == null || availableContigs.isEmpty())
             throw new IOException("Genomic regions require contig declarations in the variant header or index");
 

@@ -16,6 +16,7 @@ import gov.nih.gpu.GpuPatternStatisticsPlan;
 import gov.nih.gpu.GpuPatternStatisticsResult;
 import gov.nih.gpu.GpuPatternStatisticsSupport;
 import gov.nih.gpu.GpuPrecision;
+import gov.nih.gpu.GpuResource;
 
 import org.jocl.Pointer;
 import org.jocl.Sizeof;
@@ -709,17 +710,13 @@ final class JoclGpuContext implements GpuContext {
 	@Override
 	public synchronized void releaseResidualizationResources() {
 		ensureOpen();
-		releaseResidualBuffers();
-		releaseResidualProgram();
+		GpuResource.closeAll(this::releaseResidualBuffers, this::releaseResidualProgram);
 	}
 
 	private void releaseResidualBuffers() {
-		residualValuesBuffer.close();
-		residualQBuffer.close();
-		residualCoefficientsBuffer.close();
-
 		residualProjectionSource = null;
 		residualProjectionSamples = residualProjectionRank = 0;
+		GpuResource.closeAll(residualValuesBuffer, residualQBuffer, residualCoefficientsBuffer);
 	}
 
 	private void releaseResidualProgram() {
@@ -751,12 +748,9 @@ final class JoclGpuContext implements GpuContext {
 	private void releasePatternResources() {
 		if (patternFinalizeKernel != null) clReleaseKernel(patternFinalizeKernel);
 		if (patternProgram != null) clReleaseProgram(patternProgram);
-		patternUpperBuffer.close();
-		patternSumsBuffer.close();
-		patternObservedBuffer.close();
-		patternCompactBuffer.close();
 		patternFinalizeKernel = null;
 		patternProgram = null;
+		GpuResource.closeAll(patternUpperBuffer, patternSumsBuffer, patternObservedBuffer, patternCompactBuffer);
 	}
 
 	@Override
@@ -765,17 +759,15 @@ final class JoclGpuContext implements GpuContext {
 			return;
 		}
 		closed = true;
-		releaseResidualBuffers();
-		releaseResidualProgram();
-		releasePatternResources();
-		releaseProgramAndKernel();
-		inputABuffer.close();
-		inputBBuffer.close();
-		outputBuffer.close();
-
-		if (queue != null) clReleaseCommandQueue(queue);
-		if (context != null) clReleaseContext(context);
-		queue = null;
-		context = null;
+		try {
+			GpuResource.closeAll(this::releaseResidualBuffers, this::releaseResidualProgram,
+				this::releasePatternResources, this::releaseProgramAndKernel,
+				inputABuffer, inputBBuffer, outputBuffer,
+				() -> { if (queue != null) JoclGpuBackend.check(clReleaseCommandQueue(queue), "clReleaseCommandQueue"); },
+				() -> { if (context != null) JoclGpuBackend.check(clReleaseContext(context), "clReleaseContext"); });
+		} finally {
+			queue = null;
+			context = null;
+		}
 	}
 }

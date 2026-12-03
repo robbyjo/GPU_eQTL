@@ -16,6 +16,7 @@ import gov.nih.gpu.GpuPatternStatisticsPlan;
 import gov.nih.gpu.GpuPatternStatisticsResult;
 import gov.nih.gpu.GpuPatternStatisticsSupport;
 import gov.nih.gpu.GpuPrecision;
+import gov.nih.gpu.GpuResource;
 
 import jcuda.Pointer;
 import jcuda.Sizeof;
@@ -566,13 +567,10 @@ final class CudaGpuContext implements GpuContext {
 	public synchronized void releaseResidualizationResources() {
 		ensureOpen();
 		selectDevice();
-		residualValuesBuffer.close();
-		residualQBuffer.close();
-		residualCoefficientsBuffer.close();
-
 		residualProjectionSource = null;
 		residualProjectionPrecision = null;
 		residualProjectionSamples = residualProjectionRank = 0;
+		GpuResource.closeAll(residualValuesBuffer, residualQBuffer, residualCoefficientsBuffer);
 	}
 
 
@@ -682,18 +680,12 @@ final class CudaGpuContext implements GpuContext {
 		}
 		try {
 			selectDevice();
-			if (patternModule != null) JCudaDriver.cuModuleUnload(patternModule);
-			patternUpperBuffer.close();
-			patternSumsBuffer.close();
-			patternObservedBuffer.close();
-			patternCompactBuffer.close();
-			residualValuesBuffer.close();
-			residualQBuffer.close();
-			residualCoefficientsBuffer.close();
-			inputABuffer.close();
-			inputBBuffer.close();
-			outputBuffer.close();
-			if (handle != null) JCublas2.cublasDestroy(handle);
+			GpuResource.closeAll(
+				() -> { if (patternModule != null) JCudaDriver.cuModuleUnload(patternModule); },
+				patternUpperBuffer, patternSumsBuffer, patternObservedBuffer, patternCompactBuffer,
+				residualValuesBuffer, residualQBuffer, residualCoefficientsBuffer,
+				inputABuffer, inputBBuffer, outputBuffer,
+				() -> { if (handle != null) JCublas2.cublasDestroy(handle); });
 		} catch (RuntimeException | LinkageError e) {
 			throw new GpuException("Could not release the CUDA resources for " + device.getName(), e);
 		} finally {

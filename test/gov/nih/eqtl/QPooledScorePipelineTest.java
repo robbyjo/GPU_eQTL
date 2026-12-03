@@ -62,20 +62,27 @@ class QPooledScorePipelineTest {
             +"##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n"
             +"##FORMAT=<ID=DS,Number=1,Type=Float,Description=\"Dosage\">\n"
             +"#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT"+ids+"\n1\t100\t.\tA\tG\t.\tPASS\t.\tGT:DS"+calls+"\n");
+        Path partial=root.resolve("g-partial.vcf");
+        String complete=Files.readString(g);
+        assertTrue(complete.contains("\t0/0:0"));
+        Files.writeString(partial,complete.replaceFirst("\t0/0:0","\t./1:0"));
         Files.writeString(y,"ID,"+String.join(",",d.ids())+"\nfull,"
             +String.join(",",Arrays.stream(d.y()).mapToObj(Double::toString).toList())+"\n");
         String execution="pooled-pedigree-block-v7-projected-bfgs;"+QPooledPedigreeModelTest.model(d).engine()+";"+QMixedModelRunner.execution(null);
         int[] identity=java.util.stream.IntStream.range(0,d.ids().length).toArray();
         try {
-            for(String field:List.of("GT","DS")) {
-                Path output=root.resolve(field+".csv"),cache=root.resolve(field+"-cache");
-                var config=QeQTLCommandLine.parse(new String[]{"--genotype",g.toString(),"--genotype-format","vcf",
+            for(String scenario:List.of("GT","DS","partial-GT")) {
+                boolean halfCall=scenario.equals("partial-GT");
+                String field=halfCall?"GT":scenario;
+                Path output=root.resolve(scenario+".csv"),cache=root.resolve(scenario+"-cache");
+                var config=QeQTLCommandLine.parse(new String[]{"--genotype",(halfCall?partial:g).toString(),"--genotype-format","vcf",
                     "--genotype-field",field,"--expression",y.toString(),"--output",output.toString(),"--cache-dir",cache.toString(),
                     "--covariates",QPooledPedigreeModelTest.ROOT.resolve("data.csv").toAbsolutePath().toString(),
                     "--genotype-id-column","ID","--expression-id-column","ID","--fixed-covariates","WHI,CARDIA,x,FHS_batch,WHI_x2,CARDIA_year2",
                     "--pedigree",QPooledPedigreeModelTest.ROOT.resolve("pedigree.tsv").toAbsolutePath().toString(),
                     "--mixed-null-fitter","pedigree-block","--residual-group-column","Group","--pedigree-group","FHS",
                     "--reml-max-iterations","1000","--keep-checkpoints"}).config();
+                if (halfCall) config.set("predictor_missing","zero");
                 QeQTLAnalysis.config=config;
                 QeQTLAnalysis.profiler=new QeQTLProfiler(false);
                 QeQTLAnalysis.gpuPrecision=GpuPrecision.FP64;
@@ -95,14 +102,39 @@ class QPooledScorePipelineTest {
                 try(var paths=Files.list(cache.resolve("aligned-raw"))) {
                     assertEquals(1,paths.filter(p->p.toString().endsWith(".qraw")).count());
                 }
-                Path old=root.resolve(field+"-v194");
+                Path old=root.resolve(scenario+"-v194");
                 config.set("checkpoint_dir",old.toString());
                 String previous=QMixedModelRunner.signature(config,identity,identity,execution);
                 try(var parts=QPooledResultCheckpoint.open(old,previous,1,false);
                     var audits=QPooledResultCheckpoint.open(old.resolve("audit"),"pooled-audit-v2;"+previous,1,false)) {}
-                if(field.equals("GT")) runVariant(config);
+                if(scenario.equals("GT")) runVariant(config);
                 else assertThrows(java.io.IOException.class,()->runVariant(config));
                 assertArrayEquals(expected,Files.readAllBytes(output));
+
+                if (halfCall) {
+                    Path cis=root.resolve("cis.csv"),positions=root.resolve("positions.tsv");
+                    Files.writeString(positions,"ID\tCHROM\tPOS\nfull\t1\t100\n");
+                    config.set("trait_positions",positions.toString()); config.set("mixed_cis_window","5");
+                    config.set("conditional_cis","true"); config.set("output_file",cis.toString());
+                    config.set("checkpoint_dir",root.resolve("cis-checkpoint").toString()); config.set("resume","false");
+                    runVariant(config);
+                    Path cisAudit=Path.of(cis+".conditional.tsv");
+                    String tagged=Files.readString(cisAudit);
+                    String marker=gov.nih.eqtl.io.QVariantMatrixSource.PARTIAL_GT_QC_SIGNATURE;
+                    assertTrue(tagged.contains("\tGenotypeQC")); assertTrue(tagged.contains("\t"+marker));
+                    config.set("conditional_cis","false"); config.set("conditional_trans","true");
+                    config.set("conditional_cis_results",cis.toString()); config.set("output_file",root.resolve("trans.csv").toString());
+                    config.set("checkpoint_dir",root.resolve("trans-checkpoint").toString()); config.set("validate_only","true");
+                    runVariant(config);
+                    Files.writeString(cisAudit,tagged.replace("\tGenotypeQC","").replace("\t"+marker,""));
+                    assertThrows(java.io.IOException.class,()->runVariant(config));
+                    config.set("validate_only","false");
+                    assertThrows(java.io.IOException.class,()->runVariant(config));
+                    Files.writeString(cisAudit,tagged.replace(marker,"older-qc"));
+                    assertThrows(java.io.IOException.class,()->runVariant(config));
+                    Files.writeString(cisAudit,tagged);
+                    runVariant(config);
+                }
             }
         } finally { QeQTLAnalysis.config=null;QeQTLAnalysis.mContexts=null; }
     }

@@ -101,6 +101,11 @@ final class QCohortModel {
             return new Definitions(normalized, definitions);
         }
 
+        List<Path> covarianceFiles() {
+            return values.values().stream().map(Definition::covarianceFile)
+                .filter(java.util.Objects::nonNull).toList();
+        }
+
         String[] missingnessTerms(String cohortColumn, String[] commonTerms) {
             LinkedHashMap<String, Boolean> terms = new LinkedHashMap<>();
             terms.put(cohortColumn, true);

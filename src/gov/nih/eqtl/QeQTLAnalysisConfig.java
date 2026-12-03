@@ -700,6 +700,7 @@ public class QeQTLAnalysisConfig {
 		if (!iniPath.endsWith(File.separator))
 			iniPath = iniPath + File.separator;
 		ini.put("ini.path", iniPath); //$NON-NLS-1$
+		ini.put("ini.file", iniFile.getPath());
 		return new QeQTLAnalysisConfig(ini);
 	}
 }

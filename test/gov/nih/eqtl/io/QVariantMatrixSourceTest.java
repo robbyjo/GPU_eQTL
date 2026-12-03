@@ -106,9 +106,41 @@ class QVariantMatrixSourceTest {
         }
         List<String> qcLines = Files.readAllLines(qc);
         assertTrue(qcLines.get(0).endsWith(
-            "region_sets\tfrequency_scope\taligned_frequency_reason"));
+            "region_sets\tfrequency_scope\taligned_frequency_reason\tpartial_gt_samples"));
         assertTrue(qcLines.stream().anyMatch(line -> line.startsWith("1:130:T:C\t")
             && line.contains("\tsetA;setB\taligned\t.")));
+    }
+
+    @Test
+    void rejectsExplicitRegionSelectionsContainingNoIntervals() throws Exception {
+        Path empty = temporaryDirectory.resolve("empty.tsv");
+        Files.writeString(empty, "# interval list\nCHROM\tSTART\tEND\n");
+        for (String selection : new String[]{null, ";, ", ""}) {
+            var options = new QVariantMatrixSource.Options(QVariantMatrixSource.Format.VCF,
+                QVariantMatrixSource.GenotypeField.AUTO, QVariantMatrixSource.MissingPolicy.MEAN,
+                QVariantMatrixSource.MultiallelicPolicy.EXCLUDE, 0, 0, null, 1, null,
+                null, selection, selection == null ? empty : null, QGenomicRegions.Coordinates.ONE_BASED,
+                QVariantMatrixSource.FrequencyScope.ALIGNED);
+            var failure = assertThrows(IOException.class, () -> new QVariantMatrixSource(fixturePath(), options));
+            assertTrue(failure.getMessage().contains("no intervals"));
+        }
+    }
+
+    @Test
+    void regionQcOutputCannotOverwriteIndexOrDefinitions() throws Exception {
+        var fixture = makeIndexedVcfFixture();
+        Path regions = temporaryDirectory.resolve("regions.tsv");
+        Files.writeString(regions, "1\t100\t200\n");
+        for (Path input : List.of(fixture.index(), regions)) {
+            byte[] before = Files.readAllBytes(input);
+            var options = new QVariantMatrixSource.Options(QVariantMatrixSource.Format.VCF,
+                QVariantMatrixSource.GenotypeField.AUTO, QVariantMatrixSource.MissingPolicy.MEAN,
+                QVariantMatrixSource.MultiallelicPolicy.EXCLUDE, 0, 0, input, 1, null,
+                null, null, regions, QGenomicRegions.Coordinates.ONE_BASED, QVariantMatrixSource.FrequencyScope.ALIGNED);
+            var failure = assertThrows(IOException.class, () -> new QVariantMatrixSource(fixture.vcf(), options));
+            assertTrue(failure.getMessage().contains("QC output must differ"));
+            assertArrayEquals(before, Files.readAllBytes(input));
+        }
     }
 
     @Test
@@ -214,6 +246,35 @@ class QVariantMatrixSourceTest {
         assertEquals(first, reversed, 0);
         assertTrue(first >= 0 && first <= 1);
         assertEquals(1, QVariantMatrixSource.hardyWeinbergExact(4, 0, 0), 0);
+    }
+
+    @Test
+    void exactHweMatchesEverySmallDiploidGenotypeTable() {
+        // Independent integer enumeration of labeled chromosome assignments, including exact ties.
+        for (int n = 1; n <= 12; n++) {
+            for (int copies = 0; copies <= 2 * n; copies++) {
+                long[] weights = new long[n + 1];
+                for (int het = copies % 2; het <= Math.min(copies, 2 * n - copies); het += 2) {
+                    int homAlt = (copies - het) / 2;
+                    weights[het] = choose(n, het) * choose(n - het, homAlt) * (1L << het);
+                }
+                long total = choose(2 * n, copies);
+                for (int het = 0; het <= n; het++) {
+                    if (weights[het] == 0) continue;
+                    long tail = 0;
+                    for (long weight : weights) if (weight <= weights[het]) tail += weight;
+                    int homAlt = (copies - het) / 2;
+                    assertEquals((double) tail / total,
+                        QVariantMatrixSource.hardyWeinbergExact(n - het - homAlt, het, homAlt), 2e-14);
+                }
+            }
+        }
+    }
+
+    private static long choose(int n, int k) {
+        long result = 1;
+        for (int i = 1; i <= k; i++) result = result * (n - i + 1) / i;
+        return result;
     }
 
     @Test
@@ -324,6 +385,78 @@ class QVariantMatrixSourceTest {
     }
 
     @Test
+    void halfCalledGtIsMissingInAlignedQcRawCacheAndResume() throws Exception {
+        Path vcf = temporaryDirectory.resolve("half.vcf");
+        Files.writeString(vcf, """
+            ##fileformat=VCFv4.2
+            ##contig=<ID=1,length=1000>
+            ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+            ##FORMAT=<ID=FT,Number=1,Type=String,Description="Sample filter">
+            #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB\tC\tD\tE\tF
+            1\t10\tv1\tA\tG\t.\tPASS\t.\tGT:FT\t0|.:PASS\t./1:PASS\t0/0:PASS\t0/0:PASS\t0/1:PASS\t1/.:LowGQ
+            1\t20\tv2\tC\tT\t.\tPASS\t.\tGT\t0/0\t0/1\t0/0\t0/0\t1/1\t0/0
+            """);
+        var format = QVariantMatrixSource.Format.VCF;
+        var field = QVariantMatrixSource.GenotypeField.AUTO;
+        double missing = gov.nih.utils.QDataUtils.kUndefinedValue;
+        double[] expected = {missing, missing, 0, 0, 1, missing};
+        for (int threads : new int[]{1, 4}) {
+            Path qc = temporaryDirectory.resolve("partial-" + threads + ".tsv");
+            var options = options(format, field, QVariantMatrixSource.MissingPolicy.PRESERVE, 0, 0, qc, threads);
+            var fresh = new QVariantMatrixSource(vcf, options);
+            String[] cells = Files.readAllLines(qc).get(1).split("\t");
+            assertArrayEquals(new String[]{"3", "3", "1.0", "6.0", "1.0"},
+                java.util.Arrays.copyOfRange(cells, 8, 13)); // called, missing, AC, AN, SS
+            assertEquals(1.0 / 6, Double.parseDouble(cells[13]));
+            assertEquals(1.0 / 6, Double.parseDouble(cells[14]));
+            assertEquals(1, Double.parseDouble(cells[15]));
+            assertArrayEquals(new String[]{"1.0", "3", "2", "1", "0"},
+                java.util.Arrays.copyOfRange(cells, 16, 21)); // HWE and complete GT counts
+            assertEquals("2", cells[27]); // FT-filtered partial call is excluded from this count.
+            var resumed = new QVariantMatrixSource(vcf, options);
+            assertEquals(2, resumed.resumedQcRecords());
+            for (var source : List.of(fresh, resumed)) {
+                assertTrue(source.metadata().cacheSignatureTag().contains(QVariantMatrixSource.PARTIAL_GT_QC_SIGNATURE));
+                String signature = QRawMatrixCache.signature(source, null);
+                try (var raw = QRawMatrixCache.openOrBuild(temporaryDirectory.resolve("raw-" + threads),
+                        signature, source, null, 1, false); var rows = raw.open(null)) {
+                    assertArrayEquals(expected, rows.readBlock(1).values()[0]);
+                }
+            }
+        }
+        var strict = QVariantMatrixSource.openForAlignment(vcf, options(format, field,
+            QVariantMatrixSource.MissingPolicy.ERROR, 0, 0, null));
+        assertThrows(IOException.class, () -> strict.selectAnalysisSamples(new int[]{0, 2, 3, 4}));
+        for (var policy : List.of(QVariantMatrixSource.MissingPolicy.MEAN,
+                QVariantMatrixSource.MissingPolicy.ZERO)) {
+            var source = new QVariantMatrixSource(vcf, options(format, field, policy, 0, 0, null));
+            try (var reader = source.open(null)) {
+                double fill = policy == QVariantMatrixSource.MissingPolicy.MEAN ? 1.0 / 3 : 0;
+                assertArrayEquals(new double[]{fill, fill, 0, 0, 1, fill}, reader.readBlock(1).values()[0]);
+            }
+        }
+        var excludeOptions = options(format, field, QVariantMatrixSource.MissingPolicy.EXCLUDE_VARIANT,
+            0, 0, temporaryDirectory.resolve("excluded.tsv"));
+        System.setProperty("eqtl.variant.qc.checkpoint.records", "1");
+        System.setProperty("eqtl.test.variant.qc.fail.after", "1");
+        try {
+            var failure = assertThrows(IOException.class, () -> new QVariantMatrixSource(vcf, excludeOptions));
+            assertTrue(failure.getMessage().contains("Injected variant-QC interruption"));
+        } finally {
+            System.clearProperty("eqtl.variant.qc.checkpoint.records");
+            System.clearProperty("eqtl.test.variant.qc.fail.after");
+        }
+        var exclude = new QVariantMatrixSource(vcf, excludeOptions);
+        assertEquals(1, exclude.resumedQcRecords());
+        assertEquals(1, exclude.metadata().rowCount());
+        assertTrue(exclude.alignedDosageSignatureSuffix().contains(QVariantMatrixSource.PARTIAL_GT_QC_SIGNATURE));
+        var subset = QVariantMatrixSource.openForAlignment(vcf, options(format, field,
+            QVariantMatrixSource.MissingPolicy.ERROR, 0, 0, null));
+        subset.selectAnalysisSamples(new int[]{2, 3, 4});
+        assertEquals("", subset.alignedDosageSignatureSuffix()); // Partial calls outside alignment are irrelevant.
+    }
+
+    @Test
     void directWorkerParserMatchesHtsjdkForFiltersPartialCallsAndChangingFormats() throws Exception {
         Path genotype = qcFormatEdgeCaseVcf();
         for (QVariantMatrixSource.GenotypeField field : List.of(
@@ -385,6 +518,56 @@ class QVariantMatrixSourceTest {
         } finally {
             System.clearProperty(batchProperty);
             System.clearProperty(failProperty);
+        }
+    }
+
+    @Test
+    void unrestrictedIndexedResumeUsesPhysicalContigOrderAndStoredBoundaryCoordinates() throws Exception {
+        String data = """
+            ##fileformat=VCFv4.2
+            ##contig=<ID=1,length=1000>
+            ##contig=<ID=2:alt,length=1000>
+            ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+            #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tA\tB
+            2:alt\t100\tone\tA\tG\t.\tPASS\t.\tGT\t0/0\t0/1
+            1\t200\ttwo\tC\tT\t.\tPASS\t.\tGT\t1/1\t0/0
+            """;
+        for (boolean tabix : new boolean[]{false, true}) {
+            Path genotype = temporaryDirectory.resolve(tabix ? "order.vcf.gz" : "order.vcf");
+            if (tabix) {
+                try (var bgzf = new htsjdk.samtools.util.BlockCompressedOutputStream(genotype.toFile())) {
+                    bgzf.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                htsjdk.tribble.index.IndexFactory.createTabixIndex(genotype,
+                    new htsjdk.variant.vcf.VCFCodec(), TabixFormat.VCF, null).writeBasedOnFeaturePath(genotype);
+            } else {
+                Files.writeString(genotype, data);
+                htsjdk.tribble.index.IndexFactory.createLinearIndex(genotype,
+                    new htsjdk.variant.vcf.VCFCodec()).writeBasedOnFeaturePath(genotype);
+            }
+            var format = QVariantMatrixSource.Format.VCF;
+            var field = QVariantMatrixSource.GenotypeField.AUTO;
+            var policy = QVariantMatrixSource.MissingPolicy.ERROR;
+            Path reference = temporaryDirectory.resolve("reference-" + tabix + ".tsv");
+            new QVariantMatrixSource(genotype, options(format, field, policy, 0, 0, reference));
+            Path report = temporaryDirectory.resolve("resume-" + tabix + ".tsv");
+            var options = options(format, field, policy, 0, 0, report);
+            System.setProperty("eqtl.variant.qc.checkpoint.records", "1");
+            System.setProperty("eqtl.test.variant.qc.fail.after", "1");
+            try {
+                assertThrows(IOException.class, () -> new QVariantMatrixSource(genotype, options));
+            } finally {
+                System.clearProperty("eqtl.variant.qc.checkpoint.records");
+                System.clearProperty("eqtl.test.variant.qc.fail.after");
+            }
+            var resumed = new QVariantMatrixSource(genotype, options);
+            assertTrue(resumed.indexedResumeUsed());
+            assertEquals(1, resumed.resumedQcRecords());
+            assertEquals(2, resumed.summary().inputRecords());
+            assertArrayEquals(Files.readAllBytes(reference), Files.readAllBytes(report));
+            try (var reader = resumed.open(null)) {
+                assertArrayEquals(new String[]{"2:alt:100:A:G", "1:200:C:T"}, reader.readBlock(2).rowIds());
+            }
         }
     }
 

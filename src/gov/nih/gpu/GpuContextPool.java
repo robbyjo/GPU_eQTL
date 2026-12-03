@@ -100,15 +100,6 @@ public final class GpuContextPool implements AutoCloseable {
 	}
 
 	static void closeAll(Collection<GpuContext> contexts) {
-		GpuException failure = null;
-		for (GpuContext context : contexts) {
-			try {
-				context.close();
-			} catch (RuntimeException | LinkageError e) {
-				if (failure == null) failure = new GpuException("Failed to close GPU contexts", e);
-				else failure.addSuppressed(e);
-			}
-		}
-		if (failure != null) throw failure;
+		GpuResource.closeAll(contexts.toArray(GpuContext[]::new));
 	}
 }
