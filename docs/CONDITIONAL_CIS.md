@@ -22,6 +22,8 @@ leave-one-out tests pass the original cutoff and a new stopping scan across
 the **entire original locus**, including the temporarily withheld variant,
 finds no additional significant association. Withholding is never a permanent
 variant exclusion. Failure to pass the full scan leaves `selection-cycle`.
+An unestimable proposal is rejected without reclassifying the original trait;
+the remaining restart budget can still find a valid full-locus solution.
 
 The audit trace records each restart and full-locus acceptance or rejection;
 fit and scan counts include failed attempts. Forward entry statistics and

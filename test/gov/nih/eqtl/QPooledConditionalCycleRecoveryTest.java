@@ -48,6 +48,15 @@ class QPooledConditionalCycleRecoveryTest {
             excluded->selection("complete",1,-8,1,1),candidate->new QPooledConditionalRunner.StoppingScan(true,0,0));
         assertEquals("complete",result.status());assertEquals(0,result.remainingLog10P());
     }
+    @Test void anUnestimableRestartDoesNotDiscardAnOtherwiseRecoverableTrait()throws Exception {
+        var result=QPooledConditionalRunner.recoverCycle(selection("selection-cycle",0,-8,1,1),List.of(0,1),2,CUTOFF,
+            excluded->{
+                if(excluded==0)throw new QPooledConditionalRunner.UnestimableRestart(2,3,"phase:synthetic-failed-restart",new IllegalArgumentException("Synthetic degenerate proposal"));
+                return selection("complete",2,-8,4,5);
+            },candidate->new QPooledConditionalRunner.StoppingScan(false,-2,0));
+        assertEquals("complete",result.status());assertEquals(List.of(2),result.selected());assertEquals(7,result.fits());assertEquals(10,result.scans());
+        assertTrue(result.trace().contains("phase:cycle-restart-unestimable"));
+    }
     @Test void zeroRetriesAndNoncyclesKeepTheOriginalSelection()throws Exception {
         var cycle=selection("selection-cycle",0,-8,1,1);var complete=selection("complete",0,-8,1,1);
         QPooledConditionalRunner.CycleRestart unexpected=excluded->{throw new AssertionError("Unexpected restart");};

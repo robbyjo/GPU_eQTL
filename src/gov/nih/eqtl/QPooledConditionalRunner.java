@@ -190,11 +190,11 @@ final class QPooledConditionalRunner {
     static Selection select(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls,boolean rebuild,BackwardPass backward,int restarts)throws Exception {
         if(restarts<0||restarts>64)throw new IllegalArgumentException("conditional-cycle-restarts must be 0..64");
         Set<Integer> attempted=new LinkedHashSet<>();
-        Selection primary=selectOnce(trait,base,y,locus,cutoff,maximum,pool,nulls,rebuild,backward,Set.of(),attempted);
+        Selection primary=selectOnce(trait,base,y,locus,cutoff,maximum,pool,nulls,rebuild,backward,Set.of(),attempted,false);
         if(restarts==0||!primary.status.equals("selection-cycle"))return primary;
         Set<Integer> candidates=new LinkedHashSet<>(primary.selected);candidates.addAll(attempted);
         return recoverCycle(primary,new ArrayList<>(candidates),restarts,cutoff,
-            excluded->selectOnce(trait,base,y,locus,cutoff,maximum,pool,nulls,rebuild,backward,Set.of(excluded),new LinkedHashSet<>()),
+            excluded->selectOnce(trait,base,y,locus,cutoff,maximum,pool,nulls,rebuild,backward,Set.of(excluded),new LinkedHashSet<>(),true),
             candidate->{
                 var full=candidate.jointFit;int extraFits=0;
                 if(full==null){full=nulls==null?base.fit(y):QPooledNullCache.fit(base,y,trait,nulls,rebuild);extraFits=1;}
@@ -205,6 +205,10 @@ final class QPooledConditionalRunner {
     interface CycleRestart { Selection search(int temporarilyExcluded)throws Exception; }
     interface FullStoppingScan { StoppingScan scan(Selection selection)throws Exception; }
     record StoppingScan(boolean exhausted,double log10P,int extraFits) { }
+    static final class UnestimableRestart extends Exception {
+        final int fits,scans;final String trace;
+        UnestimableRestart(int fits,int scans,String trace,Throwable cause){super(cause);this.fits=fits;this.scans=scans;this.trace=trace;}
+    }
     /** A restricted proposal is never a result until the original full locus passes its stopping scan. */
     static Selection recoverCycle(Selection primary,List<Integer> candidates,int maximum,double cutoff,CycleRestart restart,FullStoppingScan verify)throws Exception {
         if(maximum<0||maximum>64)throw new IllegalArgumentException("conditional-cycle-restarts must be 0..64");
@@ -213,7 +217,10 @@ final class QPooledConditionalRunner {
         for(int excluded:new LinkedHashSet<>(candidates)) {
             if(attempt>=maximum)break;
             trace.add("phase:cycle-restart:"+(++attempt)+":exclude-row:"+excluded);
-            Selection proposal=restart.search(excluded);fits+=proposal.fits;scans+=proposal.scans;trace.add(proposal.trace);
+            Selection proposal;
+            try {proposal=restart.search(excluded);}
+            catch(UnestimableRestart failure){fits+=failure.fits;scans+=failure.scans;trace.add(failure.trace);trace.add("phase:cycle-restart-unestimable");continue;}
+            fits+=proposal.fits;scans+=proposal.scans;trace.add(proposal.trace);
             if(!proposal.status.equals("complete")||proposal.selected.contains(excluded)||proposal.selected.size()!=proposal.finalTests.size())continue;
             Set<Integer> selected=new HashSet<>(proposal.selected),tested=new HashSet<>();
             boolean valid=selected.size()==proposal.selected.size();
@@ -230,11 +237,12 @@ final class QPooledConditionalRunner {
         trace.add("phase:cycle-recovery-exhausted");
         return new Selection(primary.selected,primary.finalTests,primary.forward,primary.order,primary.status,primary.remainingLog10P,fits,scans,trace.toString(),primary.jointFit);
     }
-    private static Selection selectOnce(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls,boolean rebuild,BackwardPass backward,Set<Integer> excluded,Set<Integer> attempted)throws Exception {
+    private static Selection selectOnce(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls,boolean rebuild,BackwardPass backward,Set<Integer> excluded,Set<Integer> attempted,boolean trial)throws Exception {
         List<Integer> selected=new ArrayList<>();Map<Integer,Double> forward=new HashMap<>();Map<Integer,Integer> order=new HashMap<>();
         Map<String,QPooledPedigreeModel.Fit> fits=new LinkedHashMap<>(16,.75f,true);
         Set<String> visited=new HashSet<>();visited.add("[]");StringJoiner trace=new StringJoiner(";");int[] requested={0};int scans=0,sequence=0;
         String status="complete";double remaining=0;
+        try {
         while(true) {
             var fit=fit(trait,base,y,locus,selected,fits,nulls,requested,rebuild);
             Hit best=scan(locus,selected,fit,pool,excluded);scans++;remaining=best==null?0:best.association.log10P();
@@ -263,6 +271,10 @@ final class QPooledConditionalRunner {
         }
         var joint=selected.isEmpty()?null:fit(trait,base,y,locus,selected,fits,nulls,requested,rebuild);
         return new Selection(List.copyOf(selected),List.copyOf(finalTests),Map.copyOf(forward),Map.copyOf(order),status,remaining,requested[0],scans,trace.toString(),joint);
+        } catch(QPooledPedigreeModel.Unestimable error) {
+            if(trial)throw new UnestimableRestart(requested[0],scans,trace.toString(),error);
+            throw error;
+        }
     }
     private static void prune(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,List<Integer> selected,double cutoff,Map<String,QPooledPedigreeModel.Fit> fits,Path nulls,int[] requested,boolean rebuild,StringJoiner trace)throws Exception {
         while(!selected.isEmpty()) {
@@ -284,7 +296,7 @@ final class QPooledConditionalRunner {
         String key=selected.toString();var old=fits.get(key);if(old!=null)return old;
         double[][] conditioning=new double[selected.size()][];for(int j=0;j<conditioning.length;j++)conditioning[j]=locus.raw(selected.get(j));
         var geometry=selected.isEmpty()?base:base.conditioned(conditioning);
-        var fit=nulls==null?geometry.fit(y):QPooledNullCache.fit(geometry,y,trait,nulls,rebuild);requested[0]++;
+        requested[0]++;var fit=nulls==null?geometry.fit(y):QPooledNullCache.fit(geometry,y,trait,nulls,rebuild);
         fits.put(key,fit);if(fits.size()>64)fits.remove(fits.keySet().iterator().next());return fit;
     }
     private static Hit scan(Locus locus,List<Integer> selected,QPooledPedigreeModel.Fit fit,GpuContextPool pool)throws Exception {
