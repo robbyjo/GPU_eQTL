@@ -7,6 +7,31 @@ keeps the existing default marginal analyses unchanged.
 Each selected SNP is conditional on the other selected SNPs for the same
 phenotype. This is a statistical signal definition, not a causal-variant claim.
 
+## Selection cycles
+
+Refitted covariance components can make forward/backward selection revisit an
+earlier conditioning set. `selection-cycle` is an unresolved result and must
+not be treated as converged. The default keeps this explicit failure behavior.
+
+Opt in to bounded alternative searches with `--conditional-cycle-restarts 8`
+(0 disables recovery; maximum 64). After a cycle, each restart temporarily
+withholds one previously considered variant from the proposal search. Current
+cycle survivors are tried first. All model, sample, significance and variant
+QC settings remain unchanged. A proposal is accepted only if its retained
+leave-one-out tests pass the original cutoff and a new stopping scan across
+the **entire original locus**, including the temporarily withheld variant,
+finds no additional significant association. Withholding is never a permanent
+variant exclusion. Failure to pass the full scan leaves `selection-cycle`.
+
+The audit trace records each restart and full-locus acceptance or rejection;
+fit and scan counts include failed attempts. Forward entry statistics and
+selection order for retained variants describe the winning restart. The
+algorithm is exploratory adaptive selection and does not guarantee convergence
+or selection-adjusted error control. Recovery does not resolve signal caps.
+Enabling recovery or changing its budget requires fresh result/checkpoint
+paths; the disabled default retains its earlier checkpoint identity. The same
+rules apply to conditional trans, with every fixed cis covariate preserved.
+
 ## Run
 
 Use the same genotypes, phenotype transformation, fixed covariates, pedigree,

@@ -77,6 +77,7 @@ public final class QeQTLCommandLine {
         VALUE_OPTIONS.put("--conditional-p", "conditional_p");
         VALUE_OPTIONS.put("--conditional-max-signals", "conditional_max_signals");
         VALUE_OPTIONS.put("--conditional-backward", "conditional_backward");
+        VALUE_OPTIONS.put("--conditional-cycle-restarts", "conditional_cycle_restarts");
         VALUE_OPTIONS.put("--conditional-cache-mb", "conditional_cache_mb");
         VALUE_OPTIONS.put("--conditional-traits", "conditional_traits");
         VALUE_OPTIONS.put("--genotype-format", "genotype_format");
@@ -346,6 +347,7 @@ public final class QeQTLCommandLine {
               --conditional-p P                Nominal entry/retention P (default: 5e-8)
               --conditional-max-signals N       Safety cap, reported incomplete when reached (default: 20)
               --conditional-backward MODE       every-step (default) or final backward refinement
+              --conditional-cycle-restarts N    Bounded full-locus-verified cycle retries (0..64; default 0)
               --conditional-cache-mb N          Per-trait rotated genotype cache budget (default: 256)
               --conditional-traits FILE         Exact trait IDs to analyze, one per line
               --mixed-cis-window BP            Restrict block score tests to this cis radius

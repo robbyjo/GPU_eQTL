@@ -14,7 +14,7 @@ import gov.nih.gpu.*;
 final class QPooledConditionalRunner {
     private static final String ALGORITHM="pooled-conditional-cis-v1-refitted-score";
     enum BackwardPass { EVERY_STEP, FINAL }
-    private static String algorithm(QeQTLAnalysisConfig config){return (config.getConditionalTrans()?"pooled-conditional-trans-v1-fixed-cis":ALGORITHM)+(config.getConditionalBackward().equals("final")?";backward-final-v1":"");}
+    private static String algorithm(QeQTLAnalysisConfig config){return (config.getConditionalTrans()?"pooled-conditional-trans-v1-fixed-cis":ALGORITHM)+(config.getConditionalBackward().equals("final")?";backward-final-v1":"")+(config.getConditionalCycleRestarts()>0?";verified-cycle-restarts-v1:"+config.getConditionalCycleRestarts():"");}
     static final String HEADER="SNP,Probe,N,DF,Effect,SE,Statistic,log10P,Test,Status,SelectionOrder,ForwardLog10P,ConditioningVariants,VarianceComponents,REMLLogLik,Iterations,MaxProjectedScore,Rank,JointEffect,JointSE,JointWaldLog10P,SampleMaskSHA256";
     static final String AUDIT="Trait\tN\tRank\tCohortN\tEligibleCisVariants\tSignals\tStatus\tRemainingMinLog10P\tNullFitsRequested\tScans\tSelectionTrace\tSampleMaskSHA256";
     static String cisAuditHeader(String dosageSuffix) {
@@ -164,7 +164,7 @@ final class QPooledConditionalRunner {
             double[] y,Locus locus,GpuContextPool pool,Path nulls)throws Exception {
         BackwardPass backward=config.getConditionalBackward().equals("final")?BackwardPass.FINAL:BackwardPass.EVERY_STEP;
         return select(trait,base,y,locus,Math.log10(config.getConditionalP()),config.getConditionalMaxSignals(),
-            pool,nulls,config.getRebuildCache(),backward);
+            pool,nulls,config.getRebuildCache(),backward,config.getConditionalCycleRestarts());
     }
     private static int[] marginalHits(Locus locus,QPooledPedigreeModel.Fit fit,GpuContextPool pool,double cutoff)throws Exception {
         var hits=java.util.stream.IntStream.builder();
@@ -185,13 +185,59 @@ final class QPooledConditionalRunner {
         return select(trait,base,y,locus,cutoff,maximum,pool,nulls,rebuild,BackwardPass.EVERY_STEP);
     }
     static Selection select(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls,boolean rebuild,BackwardPass backward)throws Exception {
+        return select(trait,base,y,locus,cutoff,maximum,pool,nulls,rebuild,backward,0);
+    }
+    static Selection select(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls,boolean rebuild,BackwardPass backward,int restarts)throws Exception {
+        if(restarts<0||restarts>64)throw new IllegalArgumentException("conditional-cycle-restarts must be 0..64");
+        Set<Integer> attempted=new LinkedHashSet<>();
+        Selection primary=selectOnce(trait,base,y,locus,cutoff,maximum,pool,nulls,rebuild,backward,Set.of(),attempted);
+        if(restarts==0||!primary.status.equals("selection-cycle"))return primary;
+        Set<Integer> candidates=new LinkedHashSet<>(primary.selected);candidates.addAll(attempted);
+        return recoverCycle(primary,new ArrayList<>(candidates),restarts,cutoff,
+            excluded->selectOnce(trait,base,y,locus,cutoff,maximum,pool,nulls,rebuild,backward,Set.of(excluded),new LinkedHashSet<>()),
+            candidate->{
+                var full=candidate.jointFit;int extraFits=0;
+                if(full==null){full=nulls==null?base.fit(y):QPooledNullCache.fit(base,y,trait,nulls,rebuild);extraFits=1;}
+                Hit next=scan(locus,candidate.selected,full,pool);
+                return new StoppingScan(next==null,next==null?0:next.association.log10P(),extraFits);
+            });
+    }
+    interface CycleRestart { Selection search(int temporarilyExcluded)throws Exception; }
+    interface FullStoppingScan { StoppingScan scan(Selection selection)throws Exception; }
+    record StoppingScan(boolean exhausted,double log10P,int extraFits) { }
+    /** A restricted proposal is never a result until the original full locus passes its stopping scan. */
+    static Selection recoverCycle(Selection primary,List<Integer> candidates,int maximum,double cutoff,CycleRestart restart,FullStoppingScan verify)throws Exception {
+        if(maximum<0||maximum>64)throw new IllegalArgumentException("conditional-cycle-restarts must be 0..64");
+        if(maximum==0||!primary.status.equals("selection-cycle"))return primary;
+        StringJoiner trace=new StringJoiner(";");trace.add(primary.trace);int fits=primary.fits,scans=primary.scans,attempt=0;
+        for(int excluded:new LinkedHashSet<>(candidates)) {
+            if(attempt>=maximum)break;
+            trace.add("phase:cycle-restart:"+(++attempt)+":exclude-row:"+excluded);
+            Selection proposal=restart.search(excluded);fits+=proposal.fits;scans+=proposal.scans;trace.add(proposal.trace);
+            if(!proposal.status.equals("complete")||proposal.selected.contains(excluded)||proposal.selected.size()!=proposal.finalTests.size())continue;
+            Set<Integer> selected=new HashSet<>(proposal.selected),tested=new HashSet<>();
+            boolean valid=selected.size()==proposal.selected.size();
+            for(Hit hit:proposal.finalTests)valid&=tested.add(hit.row)&&selected.contains(hit.row)&&hit.association.status().equals("ok")&&Double.isFinite(hit.association.log10P())&&hit.association.log10P()<=cutoff;
+            if(!valid||!tested.equals(selected))continue;
+            StoppingScan stop=verify.scan(proposal);scans++;fits+=stop.extraFits;
+            if(stop.extraFits<0)throw new IllegalArgumentException("Negative fit count");
+            if(Double.isFinite(stop.log10P)&&(stop.exhausted||stop.log10P>cutoff)) {
+                trace.add("phase:cycle-full-locus-verified");
+                return new Selection(proposal.selected,proposal.finalTests,proposal.forward,proposal.order,"complete",stop.log10P,fits,scans,trace.toString(),proposal.jointFit);
+            }
+            trace.add("phase:cycle-full-locus-rejected");
+        }
+        trace.add("phase:cycle-recovery-exhausted");
+        return new Selection(primary.selected,primary.finalTests,primary.forward,primary.order,primary.status,primary.remainingLog10P,fits,scans,trace.toString(),primary.jointFit);
+    }
+    private static Selection selectOnce(String trait,QPooledPedigreeModel.Geometry base,double[] y,Locus locus,double cutoff,int maximum,GpuContextPool pool,Path nulls,boolean rebuild,BackwardPass backward,Set<Integer> excluded,Set<Integer> attempted)throws Exception {
         List<Integer> selected=new ArrayList<>();Map<Integer,Double> forward=new HashMap<>();Map<Integer,Integer> order=new HashMap<>();
         Map<String,QPooledPedigreeModel.Fit> fits=new LinkedHashMap<>(16,.75f,true);
         Set<String> visited=new HashSet<>();visited.add("[]");StringJoiner trace=new StringJoiner(";");int[] requested={0};int scans=0,sequence=0;
         String status="complete";double remaining=0;
         while(true) {
             var fit=fit(trait,base,y,locus,selected,fits,nulls,requested,rebuild);
-            Hit best=scan(locus,selected,fit,pool);scans++;remaining=best==null?0:best.association.log10P();
+            Hit best=scan(locus,selected,fit,pool,excluded);scans++;remaining=best==null?0:best.association.log10P();
             if(best==null||remaining>cutoff||selected.size()>=maximum) {
                 if(backward==BackwardPass.FINAL&&!selected.isEmpty()) {
                     trace.add("phase:backward");int before=selected.size();
@@ -204,7 +250,7 @@ final class QPooledConditionalRunner {
                 if(best!=null&&remaining<=cutoff)status="limit-reached";
                 break;
             }
-            int added=best.row;selected.add(added);selected.sort(Integer::compareTo);forward.put(added,remaining);order.put(added,++sequence);
+            int added=best.row;attempted.add(added);selected.add(added);selected.sort(Integer::compareTo);forward.put(added,remaining);order.put(added,++sequence);
             trace.add("add:"+locus.id(added)+":"+remaining);
             if(backward==BackwardPass.EVERY_STEP)prune(trait,base,y,locus,selected,cutoff,fits,nulls,requested,rebuild,trace);
             if(!visited.add(selected.toString())){status="selection-cycle";remaining=Double.NaN;break;}
@@ -242,11 +288,14 @@ final class QPooledConditionalRunner {
         fits.put(key,fit);if(fits.size()>64)fits.remove(fits.keySet().iterator().next());return fit;
     }
     private static Hit scan(Locus locus,List<Integer> selected,QPooledPedigreeModel.Fit fit,GpuContextPool pool)throws Exception {
+        return scan(locus,selected,fit,pool,Set.of());
+    }
+    private static Hit scan(Locus locus,List<Integer> selected,QPooledPedigreeModel.Fit fit,GpuContextPool pool,Set<Integer> excluded)throws Exception {
         Hit best=null;
         for(int first=0;first<locus.size();first+=locus.blockRows()) {
             double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));double[][] products=QPooledScoreRunner.products(g,fit,pool);
             for(int j=0;j<g.length;j++) {
-                int index=first+j;if(selected.contains(index))continue;var a=fit.score(g[j],products[j]);if(!a.status().equals("ok"))continue;
+                int index=first+j;if(selected.contains(index)||excluded.contains(index))continue;var a=fit.score(g[j],products[j]);if(!a.status().equals("ok"))continue;
                 if(best==null||a.log10P()<best.association.log10P()||(a.log10P()==best.association.log10P()&&locus.id(index).compareTo(locus.id(best.row))<0))best=new Hit(index,a,fit);
             }
         }
