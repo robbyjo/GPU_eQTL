@@ -58,4 +58,17 @@ class QPooledConditionalProjectionTest {
         var conditional=model.geometry(mask).conditioned(new double[][]{d.g()}).fit(y);var reference=fresh.geometry(mask).fit(y);
         assertArrayEquals(reference.variance,conditional.variance,2e-6);assertEquals(reference.logLik,conditional.logLik,2e-7);
     }
+
+    @Test void cacheIdentityIncludesResponseCenteringEvenWithAnIdenticalQrBasis()throws Exception {
+        var d=QPooledPedigreeModelTest.data();double[][] x=new double[96][2];double[] constant=new double[96];
+        for(int i=0;i<96;i++){x[i][i%2]=10;constant[i]=1;}
+        var model=QPooledPedigreeModelTest.model(new QPooledPedigreeModelTest.Data(x,d.y(),d.g(),d.group(),d.ids()));
+        var base=model.geometry(java.util.stream.IntStream.range(0,96).toArray());
+        var implicit=base.conditioned(new double[][]{d.g()});
+        var explicit=base.conditionedOnCis(new double[][]{d.g(),constant},true);
+        // The redundant explicit intercept is removed by QR, but enables centering.
+        assertEquals(implicit.logR,explicit.logR,0);assertEquals(implicit.p,explicit.p);
+        for(int i=0;i<96;i++)assertArrayEquals(implicit.q[i],explicit.q[i],0);
+        assertNotEquals(implicit.nullCacheKey("centering-context",d.y()),explicit.nullCacheKey("centering-context",d.y()));
+    }
 }

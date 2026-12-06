@@ -50,7 +50,8 @@ Such a fit fails explicitly as unestimable. With `--skip-unestimable-traits`,
 the audit retains that reason; it is not a completed zero-signal analysis.
 The guard also applies to fixed cis adjustment and nested conditional trans.
 Conditional cis/trans result identities are now version 2 and conditioned
-null-cache keys version 7. Use fresh conditional result/checkpoint paths and
+null-cache keys version 7, including the response-centering context even when
+redundant intercept aliases leave an identical QR basis. Use fresh conditional result/checkpoint paths and
 rerun prior conditional analyses that may have reached near-explained designs.
 Unconditioned marginal fits and their version-6 null identities are unchanged.
 

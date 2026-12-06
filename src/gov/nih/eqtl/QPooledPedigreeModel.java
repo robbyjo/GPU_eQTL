@@ -274,6 +274,7 @@ final class QPooledPedigreeModel {
                 MessageDigest digest=MessageDigest.getInstance("SHA-256");
                 try(DataOutputStream out=new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(),digest))) {
                     out.writeUTF(guardedProjection?"pooled-null-v7-conditional-projection-guard":"pooled-null-v6-projected-bfgs");out.writeUTF(engine);out.writeUTF(trait);
+                    if(guardedProjection)out.writeBoolean(centerResponse);
                     out.writeInt(maxIterations);out.writeInt(n);out.writeInt(p);out.writeDouble(logR);out.writeBoolean(combinedIdentity);
                     for(int i:mask){out.writeInt(i);out.writeUTF(cacheSampleIds[i]);out.writeUTF(groups[i]);out.writeUTF(individuals[i]);}
                     for(String name:names)out.writeUTF(name);
