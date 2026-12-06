@@ -112,6 +112,8 @@ final class QPooledPedigreeModel {
         final List<Rotation> rotations=new ArrayList<>();
         final double logR;
         final boolean combinedIdentity;
+        final boolean hasIntercept;
+        private final boolean guardedProjection,centerResponse;
         final double[] lowerBounds,upperBounds;
         // Retain original-scale fixed genotype columns so nested trans refits include the cis design.
         private final double[][] fixedCis;
@@ -121,6 +123,7 @@ final class QPooledPedigreeModel {
             double[][] condition=new double[prior+appended.length][];
             if (prior>0) System.arraycopy(reference.fixedCis,0,condition,0,prior);
             System.arraycopy(appended,0,condition,prior,appended.length);
+            guardedProjection=condition.length>0;
             this.mask=mask.clone();n=mask.length;
             Set<Integer> unique=new HashSet<>();double[][] local=new double[n][];
             TreeSet<String> levels=new TreeSet<>();
@@ -149,6 +152,10 @@ final class QPooledPedigreeModel {
                 qr=new QRDecomposition(reduced);
             }
             p=rank;q=qr.getQArray();double[][] r=qr.getRArray();double log=0;
+            // Detect an intercept in the column space, including full dummy coding.
+            // Equivalent fixed-effect bases must preserve the same response contrasts.
+            hasIntercept=spansIntercept(q,n,p);
+            centerResponse=guardedProjection&&hasIntercept;
             for(int j=0;j<p;j++)log+=Math.log(Math.abs(r[j][j]));logR=log;
             if(reference!=null) {
                 if(!Arrays.equals(mask,reference.mask))throw new IllegalArgumentException("Conditional geometry mask changed");
@@ -264,7 +271,8 @@ final class QPooledPedigreeModel {
             try {
                 MessageDigest digest=MessageDigest.getInstance("SHA-256");
                 try(DataOutputStream out=new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(),digest))) {
-                    out.writeUTF("pooled-null-v6-projected-bfgs");out.writeUTF(engine);out.writeUTF(trait);
+                    out.writeUTF(guardedProjection?"pooled-null-v7-conditional-projection-guard":"pooled-null-v6-projected-bfgs");out.writeUTF(engine);out.writeUTF(trait);
+                    if(guardedProjection)out.writeBoolean(centerResponse);
                     out.writeInt(maxIterations);out.writeInt(n);out.writeInt(p);out.writeDouble(logR);out.writeBoolean(combinedIdentity);
                     for(int i:mask){out.writeInt(i);out.writeUTF(cacheSampleIds[i]);out.writeUTF(groups[i]);out.writeUTF(individuals[i]);}
                     for(String name:names)out.writeUTF(name);
@@ -288,14 +296,33 @@ final class QPooledPedigreeModel {
             if(response.length!=n)throw new IllegalArgumentException("Response/mask dimensions differ");
             double magnitude=0;for(double value:response){if(!Double.isFinite(value))throw new IllegalArgumentException("Nonfinite response");magnitude=Math.max(magnitude,Math.abs(value));}
             if(magnitude==0)throw new Unestimable("Constant or fixed-effect-explained response");
-            double[] normalized=response.clone();for(int i=0;i<n;i++)normalized[i]/=magnitude;
+            double[] normalized=response.clone();double expansion=1;
+            if(centerResponse) {
+                // Translation is a fixed-effect change when an intercept exists.
+                // Subtract before scaling to preserve small representable contrasts.
+                boolean overflow=false;for(int i=0;i<n;i++){normalized[i]=response[i]-response[0];overflow|=!Double.isFinite(normalized[i]);}
+                if(overflow){expansion=2;for(int i=0;i<n;i++)normalized[i]=response[i]/2-response[0]/2;}
+                magnitude=0;for(double value:normalized)magnitude=Math.max(magnitude,Math.abs(value));
+                if(magnitude==0)throw new Unestimable("Response is explained within FP64 projection accuracy");
+            }
+            for(int i=0;i<n;i++)normalized[i]/=magnitude;
             double[] y=rotate(normalized);double[] beta=new double[p];
+            double responseNorm=guardedProjection?Math.sqrt(dot(y,y)):0;
             for(int j=0;j<p;j++)for(int i=0;i<n;i++)beta[j]+=q[i][j]*y[i];
             double sum=0,maximumResponse=0;for(int i=0;i<n;i++){if(!Double.isFinite(y[i]))throw new IllegalArgumentException("Nonfinite pooled response");maximumResponse=Math.max(maximumResponse,Math.abs(y[i]));double v=y[i];for(int j=0;j<p;j++)v-=q[i][j]*beta[j];y[i]=v;sum+=v*v;}
+            if(guardedProjection) {
+                // Reorthogonalize, then refuse to normalize projection roundoff.
+                // gamma_(n+p) bounds FP64 dot/reconstruction accumulation relative
+                // to the input norm; this is independent of response measurement units.
+                Arrays.fill(beta,0);for(int j=0;j<p;j++)for(int i=0;i<n;i++)beta[j]+=q[i][j]*y[i];
+                sum=0;for(int i=0;i<n;i++){for(int j=0;j<p;j++)y[i]-=q[i][j]*beta[j];sum+=y[i]*y[i];}
+                double rounding=Math.ulp(1.0)*((double)n+p),bound=rounding/(1-rounding)*responseNorm;
+                if(!Double.isFinite(sum)||Math.sqrt(sum)<=bound)throw new Unestimable("Response is explained within FP64 projection accuracy");
+            }
             double scale=sum/(n-p);
             if(!Double.isFinite(scale)||scale<=Math.ulp(1.0)*Math.ulp(1.0))throw new Unestimable("Constant or fixed-effect-explained response");
             double sd=Math.sqrt(scale);for(int i=0;i<n;i++)y[i]/=sd;
-            double responseScale=magnitude*sd;
+            double responseScale=(magnitude*sd)*expansion;
             int count=names.size();boolean[] active=new boolean[count];Arrays.fill(active,true);active[0]=!combinedIdentity;
             Evaluation best=null;int iterations=0;
             // Distinct deterministic initial variance allocations; no shared fit between responses.
@@ -506,6 +533,15 @@ final class QPooledPedigreeModel {
         double[] solve(double[] b){int n=l.length;double[] x=b.clone();for(int i=0;i<n;i++){for(int j=0;j<i;j++)x[i]-=l[i][j]*x[j];x[i]/=l[i][i];}for(int i=n-1;i>=0;i--){for(int j=i+1;j<n;j++)x[i]-=l[j][i]*x[j];x[i]/=l[i][i];}return x;}
         double[][] inverse(){int n=l.length;double[][] inverse=new double[n][n];for(int j=0;j<n;j++){double[] b=new double[n];b[j]=1;double[] x=solve(b);for(int i=0;i<n;i++)inverse[i][j]=x[i];}return inverse;}
         double logDeterminant(){return logDeterminant;}
+    }
+    private static boolean spansIntercept(double[][] q,int n,int p) {
+        double[] residual=new double[n];Arrays.fill(residual,1);
+        for(int j=0;j<p;j++) {
+            double coefficient=0;for(int i=0;i<n;i++)coefficient+=q[i][j];
+            for(int i=0;i<n;i++)residual[i]-=q[i][j]*coefficient;
+        }
+        double rounding=Math.ulp(1.0)*((double)n+p);
+        return Math.sqrt(dot(residual,residual))<=rounding/(1-rounding)*Math.sqrt(n);
     }
     private static int find(int[] parent,int i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
     private static double projected(double g,double theta,boolean active,double lower,double upper){if(!active||(theta<=lower+1e-9&&g>0)||(theta>=upper-1e-9&&g<0))return 0;return g;}
