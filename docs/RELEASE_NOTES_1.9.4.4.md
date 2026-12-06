@@ -22,3 +22,7 @@ The fixed-GLS score calculation reuses its weighted QR basis, avoiding an extra 
 - Use fresh output and checkpoint paths for `fixed-null`. Preserve experimental fixed-null checkpoints and start new result paths when moving to this release. For a fixed-null trans run with imported cis hits, generate the cis results and audit using the matching fixed-null policy.
 - The fixed-null option stores only the original covariate-only REML fit in the shared-null cache. A fit can be reused when the full guarded model, sample mask, response, and numerical engine match. Conditional GLS fits are computed in memory. Existing raw caches and marginal or refitted nulls retain their usual signature checks.
 - Upgrades from older versions also follow the earlier conditional checkpoint guidance. [v1.9.4.3 upgrade notes](https://github.com/robbyjo/GPU_eQTL/blob/v1.9.4.3/docs/RELEASE_NOTES_1.9.4.3.md#upgrade-and-compatibility)
+
+## Verification
+
+The clean universal build and the published JAR both passed 392 of 396 tests, with 4 optional oneMKL cases skipped. CPU, CUDA and OpenCL fixed-covariance score tests passed. An independent dense GLS calculation in R matched the packaged results on synthetic traits with 96 and 94 observed samples. [Verification record and public asset checksums](https://robbyjo.github.io/GPU_eQTL/release-1.9.4.4/verification.json)
