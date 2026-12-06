@@ -1,0 +1,1022 @@
+{
+  "version": "1.9.4.3",
+  "verified_utc": "2026-12-06T21:40:01.429567+00:00",
+  "source_pr": {
+    "number": 81,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/81",
+    "original_head": "ec82093e70a5127f6484ae6e64c0fdff3d109e47",
+    "reviewed_head": "99de59b797f5f8be382994dcb2b7f08b5b9d44cf",
+    "merge_commit": "515ce19c6acd2e3b1dd6f1963cd958d8ee8043f4",
+    "tree": "56816ef06997a36e3a2ffc497b1530062fb23102",
+    "required_checks": [
+      [
+        "Maven tests (Java 17)",
+        "completed",
+        "success",
+        "https://github.com/robbyjo/GPU_eQTL/actions/runs/47703768464/job/146253486303"
+      ]
+    ]
+  },
+  "release_pr": {
+    "required_check": "https://github.com/robbyjo/GPU_eQTL/actions/runs/47704165839/job/146254786829",
+    "number": 82,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/82",
+    "tree": "270da6b1b75a1bc8623cc8088cf72a807797afd0",
+    "merged": true,
+    "head": "6e30c669de0e89c2a45cbbd85786071ba4832d8d",
+    "sha": "8b9c5ad4f4e5dc058ba85a2217f8add0b0dd8d29"
+  },
+  "release_required_checks": {
+    "checks": [
+      {
+        "name": "Maven tests (Java 17)",
+        "status": "completed",
+        "conclusion": "success",
+        "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/47704165839/job/146254786829"
+      }
+    ],
+    "head": "6e30c669de0e89c2a45cbbd85786071ba4832d8d"
+  },
+  "annotated_tag": {
+    "name": "v1.9.4.3",
+    "tag_object": "f9c1046851c28bae81e3a9626ab993a6c7e03a20",
+    "target_commit": "6e30c669de0e89c2a45cbbd85786071ba4832d8d",
+    "merged_tree_matches_package": true
+  },
+  "package": {
+    "version": "1.9.4.3",
+    "source_commit": "6e30c669de0e89c2a45cbbd85786071ba4832d8d",
+    "jar_bytes": 150928304,
+    "jar_sha256": "6fe62c43a4ad1f9af33c1948564995b950aab387bdc4cf9d7144b3d5e621e760",
+    "packaged_license_files": 9,
+    "dependency_namespace_files": {
+      "org/jlinalg/": 1098,
+      "jdistlib/": 933
+    },
+    "bundled_openblas_platforms": [
+      "linux-arm64",
+      "linux-x86_64",
+      "macosx-arm64",
+      "macosx-x86_64",
+      "windows-x86_64"
+    ],
+    "engine_class_sha256": "ff5b3f2a1008d902c09a721f2b6ffb992c6c60652ae50a12db5320e420ee5f16",
+    "java_class_major": 61,
+    "manifest_clean": true,
+    "backend_smoke": true,
+    "backend_smoke_jvm_manifest": "java version \"25\" 2025-09-16 LTS",
+    "cuda_jni_payloads": [
+      {
+        "entry": "lib/libJCudaDriver-12.6.0-linux-x86_64.so",
+        "bytes": 1201712,
+        "sha256": "fdc3b4b4fca4f0fab54ff12c0b4d6ad1c5e8d55015b4950834c705e5db301255",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCudaDriver-12.6.0-windows-x86_64.dll",
+        "bytes": 453120,
+        "sha256": "4499dbe4ff61e20950a7c57e246d2ac79e9c7449087bf4e522f384c0be576ae2",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCudaRuntime-12.6.0-linux-x86_64.so",
+        "bytes": 1037872,
+        "sha256": "710738a34ac2e1bc35879b55989b7f7661a36b0e821840399d16940a91d888e4",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCudaRuntime-12.6.0-windows-x86_64.dll",
+        "bytes": 477696,
+        "sha256": "83bdfb8d88a7bdf147162b72123842a1957b469984746770ced37ccd6975a8af",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJNvrtc-12.6.0-linux-x86_64.so",
+        "bytes": 88648,
+        "sha256": "1c5a7926684e5af45f6e1280bab41d50735500db2a61cd59f58ab3520e93960c",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JNvrtc-12.6.0-windows-x86_64.dll",
+        "bytes": 137728,
+        "sha256": "7475cc1b76fcb13fda6e8aa3343c3d9a067913051e781dc60b9805cfeaea38f5",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJNvPTXCompiler-12.6.0-linux-x86_64.so",
+        "bytes": 24063816,
+        "sha256": "6bce6925256b2456ab9521372a3a6ae76438488d0394dd467e32f3c0a32efa18",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JNvPTXCompiler-12.6.0-windows-x86_64.dll",
+        "bytes": 20139008,
+        "sha256": "493036fd54a6c8e0ba9cfd512fa0db4e5ec7549d1dfd484d390c61aff2af2442",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCublas-12.6.0-linux-x86_64.so",
+        "bytes": 232240,
+        "sha256": "12ea4fd8365a9378ae339e22f14cd404b0ea053ac73a38764dd93a7765779ea3",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCublas-12.6.0-windows-x86_64.dll",
+        "bytes": 256000,
+        "sha256": "505869eb22765ec8008281d6c769ce2f780f431f826eb807cc629a6edc5c462f",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/libJCublas2-12.6.0-linux-x86_64.so",
+        "bytes": 1614384,
+        "sha256": "990b2129e540a7f93d0776799d48659dc85e4f7f5bfb6473d0c8369ef8126c32",
+        "x86_64_verified": true
+      },
+      {
+        "entry": "lib/JCublas2-12.6.0-windows-x86_64.dll",
+        "bytes": 897024,
+        "sha256": "b6b96ecd19889c90d95b7b4758ec4a267dbf6a38785b2f7ff1f701dff5cf7e46",
+        "x86_64_verified": true
+      }
+    ],
+    "verified_native_files": [
+      {
+        "entry": "lib/JCublas-12.6.0-windows-x86_64.dll",
+        "bytes": 256000,
+        "sha256": "505869eb22765ec8008281d6c769ce2f780f431f826eb807cc629a6edc5c462f"
+      },
+      {
+        "entry": "lib/JCublas2-12.6.0-windows-x86_64.dll",
+        "bytes": 897024,
+        "sha256": "b6b96ecd19889c90d95b7b4758ec4a267dbf6a38785b2f7ff1f701dff5cf7e46"
+      },
+      {
+        "entry": "lib/JCudaDriver-12.6.0-windows-x86_64.dll",
+        "bytes": 453120,
+        "sha256": "4499dbe4ff61e20950a7c57e246d2ac79e9c7449087bf4e522f384c0be576ae2"
+      },
+      {
+        "entry": "lib/JCudaRuntime-12.6.0-windows-x86_64.dll",
+        "bytes": 477696,
+        "sha256": "83bdfb8d88a7bdf147162b72123842a1957b469984746770ced37ccd6975a8af"
+      },
+      {
+        "entry": "lib/JNvPTXCompiler-12.6.0-windows-x86_64.dll",
+        "bytes": 20139008,
+        "sha256": "493036fd54a6c8e0ba9cfd512fa0db4e5ec7549d1dfd484d390c61aff2af2442"
+      },
+      {
+        "entry": "lib/JNvrtc-12.6.0-windows-x86_64.dll",
+        "bytes": 137728,
+        "sha256": "7475cc1b76fcb13fda6e8aa3343c3d9a067913051e781dc60b9805cfeaea38f5"
+      },
+      {
+        "entry": "lib/JOCL_2_0_6-windows-x86_64.dll",
+        "bytes": 235520,
+        "sha256": "528cff4e285023cc890db442abc266e80eafb5cbad14b4833eb4a798636ac56f"
+      },
+      {
+        "entry": "lib/libJCublas-12.6.0-linux-x86_64.so",
+        "bytes": 232240,
+        "sha256": "12ea4fd8365a9378ae339e22f14cd404b0ea053ac73a38764dd93a7765779ea3"
+      },
+      {
+        "entry": "lib/libJCublas2-12.6.0-linux-x86_64.so",
+        "bytes": 1614384,
+        "sha256": "990b2129e540a7f93d0776799d48659dc85e4f7f5bfb6473d0c8369ef8126c32"
+      },
+      {
+        "entry": "lib/libJCudaDriver-12.6.0-linux-x86_64.so",
+        "bytes": 1201712,
+        "sha256": "fdc3b4b4fca4f0fab54ff12c0b4d6ad1c5e8d55015b4950834c705e5db301255"
+      },
+      {
+        "entry": "lib/libJCudaRuntime-12.6.0-linux-x86_64.so",
+        "bytes": 1037872,
+        "sha256": "710738a34ac2e1bc35879b55989b7f7661a36b0e821840399d16940a91d888e4"
+      },
+      {
+        "entry": "lib/libJNvPTXCompiler-12.6.0-linux-x86_64.so",
+        "bytes": 24063816,
+        "sha256": "6bce6925256b2456ab9521372a3a6ae76438488d0394dd467e32f3c0a32efa18"
+      },
+      {
+        "entry": "lib/libJNvrtc-12.6.0-linux-x86_64.so",
+        "bytes": 88648,
+        "sha256": "1c5a7926684e5af45f6e1280bab41d50735500db2a61cd59f58ab3520e93960c"
+      },
+      {
+        "entry": "lib/libJOCL_2_0_6-apple-arm64.dylib",
+        "bytes": 264832,
+        "sha256": "c22fcb90d5bea8337cfbba21626ed73122bba34a20b502f5469fa1b80a02ab15"
+      },
+      {
+        "entry": "lib/libJOCL_2_0_6-apple-x86_64.dylib",
+        "bytes": 262464,
+        "sha256": "12175668829cca8f70e831fad546520ca7feb6320c42f28c301392821b17ed65"
+      },
+      {
+        "entry": "lib/libJOCL_2_0_6-linux-arm64.so",
+        "bytes": 289816,
+        "sha256": "841f10b3524448d3881e1969efb7194903ae94a5eb163fea02b8529064285dbc"
+      },
+      {
+        "entry": "lib/libJOCL_2_0_6-linux-x86_64.so",
+        "bytes": 282720,
+        "sha256": "3c1e47b563872984e1c9ac527a2e9e7b6aed4e31be0af708d852728af56c3ad5"
+      },
+      {
+        "entry": "native/linux-aarch64/libjlibdeflate.so",
+        "bytes": 133320,
+        "sha256": "1e32586b7c92488349513effd06dc6c5b8fbd5d2b80d2cb909ca55e5a2cad95e"
+      },
+      {
+        "entry": "native/linux-x86_64/libjlibdeflate.so",
+        "bytes": 92528,
+        "sha256": "3d23f7857031f32b592e4b49bb1435e39f81d9f4f937ab83f015f0c546712deb"
+      },
+      {
+        "entry": "native/osx-aarch64/libjlibdeflate.dylib",
+        "bytes": 101928,
+        "sha256": "4ac824fc131a659cbd469a0d138bba0765dbe0073609cb6f8dd40fdef584f993"
+      },
+      {
+        "entry": "native/osx-x86_64/libjlibdeflate.dylib",
+        "bytes": 105104,
+        "sha256": "d3868ea8975ae699499381e9f00d687bc67f3210cfbcf1994fb8066d18da7079"
+      },
+      {
+        "entry": "native/windows-x86_64/jlibdeflate.dll",
+        "bytes": 86016,
+        "sha256": "bc83f2a1907daca09bef3d2a446612e9ada77167e939dc9ddad81bf03de141e4"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-arm64/libgcc_s.so.1",
+        "bytes": 84168,
+        "sha256": "020f45f8231ddd6bf3edbc925e68089dba1a0c16923a5e82afacf80d2995b14b"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-arm64/libgfortran.so.5",
+        "bytes": 1522200,
+        "sha256": "97f54846a7968424ee0a4e48a584f1147c2354af57e5d06119314f8caa5a50b7"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-arm64/libjniopenblas.so",
+        "bytes": 22336312,
+        "sha256": "20f2080b5fe68818d7820f53eb1a4dc1482086df017a5e03a6ac736b38e6bc2a"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-arm64/libjniopenblas_full.so",
+        "bytes": 22808528,
+        "sha256": "bb9c372728029547dc9fcfa05a27e019b357ac4c8dc334a735b1b11b04397d13"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-arm64/libjniopenblas_nolapack.so",
+        "bytes": 327280,
+        "sha256": "49fd293f56a59b4770b63eaa06f1969f0a6c8abf31f09f8c2b41e2e492d4c25a"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-arm64/libopenblas.so.0",
+        "bytes": 11412840,
+        "sha256": "f5f335c4db3493a4b60cf4bd5d8657c3ae977465be16237f0748eb13c53aa02d"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-x86_64/libgcc_s.so.1",
+        "bytes": 125488,
+        "sha256": "fc9d43b2f6c20e53b009238f767c5b949d202389e20de9e202ea684b4ba3729a"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-x86_64/libgfortran.so.5",
+        "bytes": 2989432,
+        "sha256": "f7379c9331de9d66c03b439a070e8056b7419fc4213320d647952b998d026b30"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-x86_64/libjniopenblas.so",
+        "bytes": 23786520,
+        "sha256": "93e23af3d57f0254ed8e9b9bda82e96e04ce7fbb04ceab6f65402abbc0ca6211"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-x86_64/libjniopenblas_full.so",
+        "bytes": 24271024,
+        "sha256": "d59e11a80ed9e446a5659e1f496614f79819e87fcbf65a80c3517df4788feada"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-x86_64/libjniopenblas_nolapack.so",
+        "bytes": 331600,
+        "sha256": "dbca760c670b3a5cdc7d17de9f4775091c348b9ac541ede5340d0f51105ac43f"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-x86_64/libopenblas.so.0",
+        "bytes": 37658376,
+        "sha256": "578ba11eeba6d6a3de1c5ca89c23c90a8ce8137847ec9255f544d07831a129fc"
+      },
+      {
+        "entry": "org/bytedeco/openblas/linux-x86_64/libquadmath.so.0",
+        "bytes": 289592,
+        "sha256": "a962d0383ce4c2a39a81017ffd9e5b51f32fd314e411c09ddd6da21593079a8c"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-arm64/libgcc_s.1.1.dylib",
+        "bytes": 183024,
+        "sha256": "63bcbc179c7fbe1466c907db52b293a514451b5362320380d0755fb543afc4d2"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-arm64/libgfortran.5.dylib",
+        "bytes": 1901680,
+        "sha256": "6ceea86f581b25ddfe0aaf3f8608e22084e62f1f27aa7abc1bc873560c2c6ca1"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-arm64/libgfortran.dylib",
+        "bytes": 1901680,
+        "sha256": "6ceea86f581b25ddfe0aaf3f8608e22084e62f1f27aa7abc1bc873560c2c6ca1"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-arm64/libjniopenblas.dylib",
+        "bytes": 23528824,
+        "sha256": "eec288df3598fa080ad09f443d058a469bf28ea2b21e8bb5ef835b7de05fa62e"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-arm64/libjniopenblas_full.dylib",
+        "bytes": 23984104,
+        "sha256": "15a8c5ad65a8d77d73a2bc3371cfd5620f1ff5fa59364076fe52a0d62c99b29f"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-arm64/libjniopenblas_nolapack.dylib",
+        "bytes": 302128,
+        "sha256": "c3905aeff92f88025f7ffd802564c14290a30a83cb0f44db7bf1eda6866ef0c4"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-arm64/libopenblas.0.dylib",
+        "bytes": 10037392,
+        "sha256": "299db79e8d4cb9a803681f709e8971f2dd668f00e328f5107d12081efe963817"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-arm64/libquadmath.0.dylib",
+        "bytes": 363968,
+        "sha256": "d5f252215450967daceb6fad5f5fb0e56d045e54a5286782959d865fa210ef46"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-x86_64/libgcc_s.1.1.dylib",
+        "bytes": 211184,
+        "sha256": "37061dee936f8059f1ba30b720ce8a81b34dfe8a4b71bd9b45d6e1da4f0367a6"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-x86_64/libgfortran.5.dylib",
+        "bytes": 3463776,
+        "sha256": "01df17f40b43114274538a99135a1fe1d92bf8ad12266d784868d6e0095484d9"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-x86_64/libgfortran.dylib",
+        "bytes": 3463776,
+        "sha256": "01df17f40b43114274538a99135a1fe1d92bf8ad12266d784868d6e0095484d9"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-x86_64/libjniopenblas.dylib",
+        "bytes": 25713384,
+        "sha256": "7e86eb00fa235d337f4503bdb0dab44c04b0955dc7eb0ad728283bc0c673529f"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-x86_64/libjniopenblas_full.dylib",
+        "bytes": 26189616,
+        "sha256": "a4bee3d062a02d606d0d938c56b34b5352ca7600f17c4b55bae5d50f8064d75c"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-x86_64/libjniopenblas_nolapack.dylib",
+        "bytes": 256712,
+        "sha256": "4741994955185424c1f85be6ef5b0b4450f95d28f22a01211df9b47d4bd2faab"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-x86_64/libopenblas.0.dylib",
+        "bytes": 61597792,
+        "sha256": "738ce9c260fd357f8a17794875efa1301e32b1f0e3a30d06939c617f675df850"
+      },
+      {
+        "entry": "org/bytedeco/openblas/macosx-x86_64/libquadmath.0.dylib",
+        "bytes": 368592,
+        "sha256": "140fe16e0508e6bbf505101b1ce8f50cb45eb247aede57fb2079d44b1609b226"
+      },
+      {
+        "entry": "org/bytedeco/openblas/windows-x86_64/jniopenblas.dll",
+        "bytes": 22039040,
+        "sha256": "88dfa57a277accfb1bde850cac173b15d072fd58d8d6cf8bf54311bf11c9b33a"
+      },
+      {
+        "entry": "org/bytedeco/openblas/windows-x86_64/jniopenblas_full.dll",
+        "bytes": 22466560,
+        "sha256": "592fe29f888245bdac088ddf8d8e8f0aee81b0443942303f2b1e765b9774035c"
+      },
+      {
+        "entry": "org/bytedeco/openblas/windows-x86_64/jniopenblas_nolapack.dll",
+        "bytes": 387072,
+        "sha256": "78ddd0a2c328e288c23fc9136f7831da278e80b46a634da7a751ba123b7620f7"
+      },
+      {
+        "entry": "org/bytedeco/openblas/windows-x86_64/libopenblas.dll",
+        "bytes": 33489505,
+        "sha256": "7356b197fb1ca80c257ff652afefceb16611ffaed03f0349fc9ff6186530a8f7"
+      },
+      {
+        "entry": "org/xerial/snappy/native/FreeBSD/x86_64/libsnappyjava.so",
+        "bytes": 56560,
+        "sha256": "27c0ec42a40cf58842891d397e52daea73e5375e5bba7689b1b6f75aaf7aff6d"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/aarch64/libsnappyjava.so",
+        "bytes": 208976,
+        "sha256": "2559511c997e51a7b5afef9c614613a21e79c32e35b7c68a0bd8f67f0d35c3d5"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/android-aarch64/libsnappyjava.so",
+        "bytes": 69584,
+        "sha256": "d4f6dfb9dcc44aa5eaf530e4d9043c02b2ba02d4e5d4db056d9a0211d4ba69ed"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/android-arm/libsnappyjava.so",
+        "bytes": 39600,
+        "sha256": "366e515055856ff7191732468d900632b79d15b89069fe763fb1942c5bce9cc8"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/arm/libsnappyjava.so",
+        "bytes": 42592,
+        "sha256": "da83ea50072dec991ac1fee977d38a5a8c9d7b8cc98b5a837eab11039af7a434"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/armv6/libsnappyjava.so",
+        "bytes": 46692,
+        "sha256": "c0f3f5fa608c0325ba3b5ab9d160bf1a4dbf72f08cce77fcbe4a431b7d3e17f5"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/armv7/libsnappyjava.so",
+        "bytes": 46636,
+        "sha256": "444e391503f6b3b51b874a13538c1009ada44092227ad9b9c6993a65feae7221"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/ppc/libsnappyjava.so",
+        "bytes": 264888,
+        "sha256": "22bed17247abf65af4270134f48a2f1c0c8c413a4226e7169b7f131a08e01d4f"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/ppc64/libsnappyjava.so",
+        "bytes": 340912,
+        "sha256": "83518f92bea0e0c4e21f0a81aedc2a103f10eb5aec02ab3fc9b6726facc818aa"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/ppc64le/libsnappyjava.so",
+        "bytes": 266328,
+        "sha256": "03424c59622a286dc1452359523e53e0191cef8c5c80e7f670b94b72d203ef37"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/riscv64/libsnappyjava.so",
+        "bytes": 193120,
+        "sha256": "adeddaea94e02a0458974493c77b916526cd87f6b5f032e1eea131664d387464"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/s390x/libsnappyjava.so",
+        "bytes": 1352008,
+        "sha256": "e7eeb24721f20c33e7a188ed867b3e3e27de7f0e2fc321f0c598e873a4da506d"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/x86/libsnappyjava.so",
+        "bytes": 256604,
+        "sha256": "73ce534536640f71627b2ad2e8a99805881e110ad706de5a74e6fe34eadecb5c"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Linux/x86_64/libsnappyjava.so",
+        "bytes": 281272,
+        "sha256": "1b6b9db29b2603be5bb69bf76af473731499a92db3defab605ef98d4656583e4"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Mac/aarch64/libsnappyjava.dylib",
+        "bytes": 87872,
+        "sha256": "edd3be6a8dd6add989c87cf9b208adbd76fee90e59ad3f5aaa8798406af6bcbd"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Mac/x86/libsnappyjava.jnilib",
+        "bytes": 43804,
+        "sha256": "3ea64a016e236b752b0e52c52a4ab51a9726af723d68dd4bcac2452c09558ae5"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Mac/x86_64/libsnappyjava.dylib",
+        "bytes": 57864,
+        "sha256": "1dfadfe6b3367a0af458a6abd4b2aafeac1b47ff8bc696a3f19e24b0afcc0f3d"
+      },
+      {
+        "entry": "org/xerial/snappy/native/SunOS/sparc/libsnappyjava.so",
+        "bytes": 53752,
+        "sha256": "2fbb2e8d022b1083e1b0732ead28f8f915bd764af39cad63119c99cfb4801b48"
+      },
+      {
+        "entry": "org/xerial/snappy/native/SunOS/x86/libsnappyjava.so",
+        "bytes": 48156,
+        "sha256": "5e391aa62c04e1c8dbd763ead64721b470a3e70fa2002b9646c6eaa588279cb4"
+      },
+      {
+        "entry": "org/xerial/snappy/native/SunOS/x86_64/libsnappyjava.so",
+        "bytes": 40352,
+        "sha256": "cf659c2f1fdd1fe9b7b12aab641fd62d13e6e1968f4b34e9ebf4b13829f208d8"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Windows/aarch64/snappyjava.dll",
+        "bytes": 463872,
+        "sha256": "c8ffc0b29a931c12c134e62d78e78e60f4cb07d341176363729ad9ca64f65008"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Windows/x86/snappyjava.dll",
+        "bytes": 777728,
+        "sha256": "dd61eba39e26462d12828ca2c85a31bb6beec3ee0b27409ad78a92131a3a318a"
+      },
+      {
+        "entry": "org/xerial/snappy/native/Windows/x86_64/snappyjava.dll",
+        "bytes": 805376,
+        "sha256": "3879fdfd746b77f29e6fade812669796c8dfcf4db2f5d5409b10c5e584ae5494"
+      }
+    ],
+    "source_class_files": 396,
+    "source_class_set_sha256": "7594468319f1a2ab7c2dd4f22e6a22c3863c3d3ab67968e57b3bbbb6f7ebec98",
+    "previous_version": "1.9.4.2",
+    "previous_jar_sha256": "4f51eb88d9d28c5debaa9fc4b472376842a2bcdb2a576519296d373c2c7b91d7",
+    "changed_application_classes": [
+      "gov/nih/eqtl/QPooledConditionalRunner$1.class",
+      "gov/nih/eqtl/QPooledConditionalRunner$Branch.class",
+      "gov/nih/eqtl/QPooledConditionalRunner$BranchProjector.class",
+      "gov/nih/eqtl/QPooledConditionalRunner$CachedLocus.class",
+      "gov/nih/eqtl/QPooledConditionalRunner$StateEvaluator.class",
+      "gov/nih/eqtl/QPooledConditionalRunner$StateExpansion.class",
+      "gov/nih/eqtl/QPooledConditionalRunner$StoppingScan.class",
+      "gov/nih/eqtl/QPooledConditionalRunner$UnestimableRestart.class",
+      "gov/nih/eqtl/QPooledConditionalRunner.class",
+      "gov/nih/eqtl/QeQTLAnalysis.class",
+      "gov/nih/eqtl/QeQTLAnalysisConfig.class",
+      "gov/nih/eqtl/QeQTLCommandLine.class"
+    ],
+    "unchanged_classes_outside_reviewed_runner_config_cli_banner": true,
+    "tests": {
+      "tests": 384,
+      "passed": 380,
+      "skipped": 4,
+      "failures": 0,
+      "errors": 0
+    },
+    "maven_test_jvm": {
+      "java.version": "21.0.4",
+      "java.vendor": "Eclipse Adoptium"
+    },
+    "skipped_tests": [
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled"
+    ],
+    "executed_kernel_references": [
+      "automaticBackendFp32MatchesCpuReferenceWhenGpuIsPresent",
+      "automaticBackendMatchesCpuReferenceWhenFp64GpuIsPresent",
+      "cpuBackendFp32MatchesScalarReference",
+      "cpuBackendFp64MatchesScalarReference",
+      "cpuCompactPatternStatisticsMatchExplicitQr",
+      "cpuFp32ResidualizationMatchesScalarReference",
+      "cpuFp64ResidualizationMatchesScalarReference",
+      "cudaBackendFp32MatchesCpuReferenceWhenAvailable",
+      "cudaBackendMatchesCpuReferenceWhenAvailable",
+      "cudaCompactPatternStatisticsMatchExplicitQrWhenAvailable",
+      "cudaFp32ResidualizationMatchesCpuReferenceWhenAvailable",
+      "cudaFp64ResidualizationMatchesCpuReferenceWhenAvailable",
+      "openClBackendFp32MatchesCpuReferenceWhenAvailable",
+      "openClBackendMatchesCpuReferenceWhenAvailable",
+      "openClCompactPatternStatisticsMatchExplicitQrWhenAvailable",
+      "openClFp32ResidualizationMatchesCpuReferenceWhenAvailable",
+      "openClFp64ResidualizationMatchesCpuReferenceWhenAvailable",
+      "portableJavaCpuEngineMatchesScalarReference"
+    ],
+    "packaged_probe_command_jvm": "java version \"25\" 2025-09-16 LTS\nJava(TM) SE Runtime Environment (build 25+37-LTS-3491)\nJava HotSpot(TM) 64-Bit Server VM (build 25+37-LTS-3491, mixed mode, sharing)",
+    "packaged_probe_log_sha256": "f5d751556a00f5148a583611870962ac03d5e30c231bdc5abdf9aa9c06579633"
+  },
+  "packaged_tests": {
+    "version": "1.9.4.3",
+    "jar_sha256": "6fe62c43a4ad1f9af33c1948564995b950aab387bdc4cf9d7144b3d5e621e760",
+    "tests": 384,
+    "passed": 380,
+    "optional_aborted": 4,
+    "failures": 0,
+    "errors": 0,
+    "java_version": "25",
+    "java_vendor": "Oracle Corporation",
+    "production_classes_from_exact_release_jar": true,
+    "all_maven_case_outcomes_match": true
+  },
+  "portable_java_algebra_state_search": {
+    "tests": 12,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cpu_algebra": "portable Java",
+    "backend_products": "CPU/CUDA/OpenCL",
+    "java_version": "25",
+    "production_from_exact_jar": true
+  },
+  "independent_review": {
+    "original": {
+      "head": "ec82093e70a5127f6484ae6e64c0fdff3d109e47",
+      "counts": {
+        "tests": 380,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 4
+      },
+      "jvm": {
+        "java.version": "21.0.4",
+        "java.vendor": "Eclipse Adoptium"
+      },
+      "archive_sha256": "e712601eba9010ad56332b769686ff4e8771599806ffd5254aca9147d1e9a663"
+    },
+    "corrected": {
+      "counts": {
+        "tests": 384,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 4
+      },
+      "jvm": {
+        "java.version": "21.0.4",
+        "java.vendor": "Eclipse Adoptium"
+      },
+      "archive_sha256": "4c79f9c5a544bb22e0bd649a92bf9aefb6b2e7a43859bfdb01634fdaefeb05b5",
+      "archive_entrywise_verified": true,
+      "state_search_cases": {
+        "noRemainingEstimableVariantIsAValidStopAtPThresholdOne": "passed",
+        "fixedCisStateSearchOpenClMatchesFreshScalarModels": "passed",
+        "nativeBackwardBranchesReplaceAProxyAndRecoverBothSignals": "passed",
+        "defaultsAndCheckpointGuardsArePreserved(Path)": "passed",
+        "theBoundedUnionOfPreviouslyAdmittedVariantsIsAlsoRefined": "passed",
+        "fixedCisStateSearchCpuMatchesFreshScalarModels": "passed",
+        "manyAliasesCannotConsumeAllAlternativeBranches": "passed",
+        "fixedCisStateSearchCudaMatchesFreshScalarModels": "passed",
+        "nonsignificantFinalTestsNonfiniteStopsAndCapsCannotBeAccepted": "passed",
+        "proposalFitFailuresRetainCountersAndDoNotMaskUnexpectedFailures": "passed",
+        "budgetExhaustionDoesNotConvertAContinuingFullLocusSignalIntoCompletion": "passed",
+        "anAlternativeAdditionCanEscapeAnAddRemoveCycleWithoutDiscardingAnyLocusVariant": "passed"
+      }
+    },
+    "negative_control": {
+      "tests": 1,
+      "expected_assertion_failures": 1,
+      "errors": 0,
+      "message": "A full scan with only a collinear alias is exhausted even at conditional P=1 ==> expected: <complete> but was: <selection-cycle>"
+    },
+    "new_accelerated_state_references": "Fixed cis adjustment at N96/N94, CPU/CUDA/OpenCL; two recovered predictors, full/reduced ranks and effect/SE/log10P matched fresh scalar models at tolerance 2e-7."
+  },
+  "previous_release_compatibility": {
+    "previous_version": "1.9.4.2",
+    "previous_sha256": "4f51eb88d9d28c5debaa9fc4b472376842a2bcdb2a576519296d373c2c7b91d7",
+    "candidate_sha256": "6fe62c43a4ad1f9af33c1948564995b950aab387bdc4cf9d7144b3d5e621e760",
+    "marginal_fresh_bytes_match": true,
+    "marginal_checkpoint_resume_unchanged": true,
+    "previous_raw_and_unconditioned_null_payloads_preserved": true,
+    "existing_conditioned_null_payloads_preserved": true,
+    "conditional_compatibility_cases": [
+      {
+        "backward": "omitted",
+        "single_variant_restarts": 0,
+        "rows": 4,
+        "old_checkpoint_resume_unchanged": true,
+        "fresh_default_csv_and_audit_bytes_match": true,
+        "noncycling_enabled_search_csv_and_audit_bytes_match": true,
+        "search_resume_bytes_match": true,
+        "changed_state_budget_rejected_without_mutation": true,
+        "null_payload_set_unchanged": true,
+        "default_csv_sha256": "adbc7c11becc81aca9758d67bf91bb523cfd7edc9dd9b41279e0b035a9df8469",
+        "default_audit_sha256": "2310bf668aea331982a419ce50b3ebb91544e8495f2e1b7b22b9c6a4fb6c7203"
+      },
+      {
+        "backward": "omitted",
+        "single_variant_restarts": 8,
+        "rows": 4,
+        "old_checkpoint_resume_unchanged": true,
+        "fresh_default_csv_and_audit_bytes_match": true,
+        "noncycling_enabled_search_csv_and_audit_bytes_match": true,
+        "search_resume_bytes_match": true,
+        "changed_state_budget_rejected_without_mutation": true,
+        "null_payload_set_unchanged": true,
+        "default_csv_sha256": "adbc7c11becc81aca9758d67bf91bb523cfd7edc9dd9b41279e0b035a9df8469",
+        "default_audit_sha256": "2310bf668aea331982a419ce50b3ebb91544e8495f2e1b7b22b9c6a4fb6c7203"
+      },
+      {
+        "backward": "final",
+        "single_variant_restarts": 0,
+        "rows": 4,
+        "old_checkpoint_resume_unchanged": true,
+        "fresh_default_csv_and_audit_bytes_match": true,
+        "noncycling_enabled_search_csv_and_audit_bytes_match": true,
+        "search_resume_bytes_match": true,
+        "changed_state_budget_rejected_without_mutation": true,
+        "null_payload_set_unchanged": true,
+        "default_csv_sha256": "adbc7c11becc81aca9758d67bf91bb523cfd7edc9dd9b41279e0b035a9df8469",
+        "default_audit_sha256": "592a25fe72cd0f7ca0693daedb8263e5ffd4fa3d22fd32ec2a7bc341318755e4"
+      },
+      {
+        "backward": "final",
+        "single_variant_restarts": 8,
+        "rows": 4,
+        "old_checkpoint_resume_unchanged": true,
+        "fresh_default_csv_and_audit_bytes_match": true,
+        "noncycling_enabled_search_csv_and_audit_bytes_match": true,
+        "search_resume_bytes_match": true,
+        "changed_state_budget_rejected_without_mutation": true,
+        "null_payload_set_unchanged": true,
+        "default_csv_sha256": "adbc7c11becc81aca9758d67bf91bb523cfd7edc9dd9b41279e0b035a9df8469",
+        "default_audit_sha256": "592a25fe72cd0f7ca0693daedb8263e5ffd4fa3d22fd32ec2a7bc341318755e4"
+      }
+    ],
+    "default_conditional_checkpoints_compatible": true,
+    "new_option_explicit_zero_rejected_on_legacy_checkpoint": true,
+    "new_enabled_state_search_rejected_on_legacy_checkpoint": true,
+    "noncycling_fixture_scope": "Two traits, N96/N94, two strong signals, one alias and a different-chromosome control; recovery mechanics have separate numerical tests.",
+    "java_version": "java version \"25\" 2025-09-16 LTS\nJava(TM) SE Runtime Environment (build 25+37-LTS-3491)\nJava HotSpot(TM) 64-Bit Server VM (build 25+37-LTS-3491, mixed mode, sharing)"
+  },
+  "hardware": {
+    "os": "Windows 11 x64",
+    "gpu": "NVIDIA GeForce RTX 2080",
+    "driver": "621.47",
+    "cuda_runtime": "12.6",
+    "cuda_driver_api": "13.5",
+    "opencl_jocl": "2.0.6",
+    "blas_test_threads": 4,
+    "scope": "Actual FP64 backend operations and independent scalar references; separate Maven and packaged runtimes are recorded."
+  },
+  "release": {
+    "id": 471558124,
+    "tag": "v1.9.4.3",
+    "source": "6e30c669de0e89c2a45cbbd85786071ba4832d8d",
+    "tag_object": "f9c1046851c28bae81e3a9626ab993a6c7e03a20",
+    "url": "https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.3",
+    "published": "2026-12-06T21:37:29Z",
+    "latest": true,
+    "assets": [
+      {
+        "name": "gpu-eqtl-1.9.4.3-universal.jar",
+        "bytes": 150928304,
+        "sha256": "6fe62c43a4ad1f9af33c1948564995b950aab387bdc4cf9d7144b3d5e621e760",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.3/gpu-eqtl-1.9.4.3-universal.jar"
+      },
+      {
+        "name": "RELEASE-MANIFEST.txt",
+        "bytes": 401,
+        "sha256": "8203f188cc819d3a739ff021b94b9a86f7ecb5cc7623589df982d170c5f575e1",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.3/RELEASE-MANIFEST.txt"
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 97,
+        "sha256": "41e188f1f3a83d02775fe797d15d4aae716e926bb7b64dbc471f2ec06231ea1c",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.3/SHA256SUMS"
+      }
+    ]
+  },
+  "website": {
+    "source_commit": "8b9c5ad4f4e5dc058ba85a2217f8add0b0dd8d29",
+    "conclusion": "success",
+    "workflow": "https://github.com/robbyjo/GPU_eQTL/actions/runs/47704852326",
+    "files_sha256": {
+      "index.html": "6f8ff6a6df6b9a485286a22f9979ca03914cd7c17744bfda59933950c5728b90",
+      "updates.html": "2a571cc4cab2cc755522fc2fbb06cd50cb3bb5f0e169c06b0ea7a6c8866f8a63",
+      "site.js": "d86cb988929635da7cd0c87ec8491e7cc8a37dbf46aa335c1113565c64464f00",
+      "site.css": "1af12a35a9f138116433ccb989fc3893993cf8f6682a9e9c374e3261e23306e3"
+    }
+  },
+  "documentation": {
+    "files": 14,
+    "local_links_and_anchors": 138,
+    "passed": true
+  },
+  "compatibility": {
+    "conditional_result_identity": "v2 unchanged when new option omitted",
+    "enabled_state_search_identity": "verified-cycle-state-search-v3",
+    "conditioned_null_identity": "v7 unchanged",
+    "unconditioned_null_identity": "v6 unchanged",
+    "new_option_default": 0,
+    "new_option_range": [
+      0,
+      1024
+    ],
+    "new_or_changed_search_settings_require_fresh_result_paths": true,
+    "explicit_zero_bound_by_configuration_digest": true,
+    "candidate_hit_pool": 512,
+    "distinct_proposal_directions": 16,
+    "alias_direction_tolerance": 1e-12,
+    "retained_significant_loo_and_fresh_full_locus_stop_required": true,
+    "exhaustion_distinguished_from_estimable_p_one": true,
+    "signal_caps_masks_models_variance_bounds_and_nominal_thresholds_unchanged": true
+  },
+  "limits": [
+    "Deterministic public numerical fixtures include seeded cycling states; this is software qualification, not full-cohort convergence or throughput/calibration.",
+    "The search remains a bounded adaptive heuristic without guaranteed convergence, selection-adjusted error control or causal guarantees.",
+    "Four optional oneMKL universal-profile cases skipped. No fresh official-JAR Linux/macOS/other-vendor or concurrent multi-GPU qualification.",
+    "Earlier v1.9.4.2 and v1.9.4.1 rerun requirements remain in force. No production deployment/restart, active analysis pin change or cohort-data publication."
+  ],
+  "retained_evidence": {
+    "pr81-original-tests.json": {
+      "sha256": "9df66fc1484ba150496b24505de7d8710a66a85271135dabaeb42f642daa283d",
+      "bytes": 412
+    },
+    "pr81-original-surefire.zip": {
+      "sha256": "e712601eba9010ad56332b769686ff4e8771599806ffd5254aca9147d1e9a663",
+      "bytes": 297164
+    },
+    "pr81-corrected-tests.json": {
+      "sha256": "43e88a412dd8e1906706c7cd260a808276ee494e5de7228fe3e0ce44ece719f2",
+      "bytes": 1327
+    },
+    "pr81-corrected-surefire.zip": {
+      "sha256": "4c79f9c5a544bb22e0bd649a92bf9aefb6b2e7a43859bfdb01634fdaefeb05b5",
+      "bytes": 298434
+    },
+    "p-one-negative.xml": {
+      "sha256": "f4c293bffc0e058ab3ac1a0f5a1e88332b752b3f44df8ae409eeae4ba4ab9ee6",
+      "bytes": 17090
+    },
+    "package-verification.json": {
+      "sha256": "40cb389a6c6b9d0189f33576dac041cc577297516fceb4990ec011a878d00c11",
+      "bytes": 21591
+    },
+    "packaged-tests-verification.json": {
+      "sha256": "9e0af79006f567ff8005e5d1fc696b55d6db3e83fe740a4ad64aaebdf57e1431",
+      "bytes": 422
+    },
+    "portable-java-state-search.json": {
+      "sha256": "1233eb9e79f75256d97fec69af8d1b54e5828eb3de9fe63c2df37e25eb83c202",
+      "bytes": 212
+    },
+    "compatibility-verification.json": {
+      "sha256": "4fe6e77e7a3d2a6757204c77572fbc83f509e92b99bb91a0d3e02ec9041c10a6",
+      "bytes": 81905
+    },
+    "release-gate.log": {
+      "sha256": "5e6a6213c0b6abb5ca2b0462effa7d6b91cd2e02ada525df1588cdcbe552cb57",
+      "bytes": 435666
+    },
+    "public-release.json": {
+      "sha256": "41c26fe8b2ca8509fbddc73bf99665f9fb27994ead2062d1eee4a8f107d478dc",
+      "bytes": 1098
+    },
+    "public-site.json": {
+      "sha256": "5b5b4221a53fe908c2064cef3c34221efad462a07d22dda0d7decc0bf1ff6b9b",
+      "bytes": 340
+    },
+    "website-build.json": {
+      "sha256": "eea460f3c691b8f13ce2186a725be5b549853cacc591af645108108206816c46",
+      "bytes": 176
+    },
+    "documentation-verification.json": {
+      "sha256": "d660f6931770037e20921855e15629090518b38842795aefee06291ddc59eb91",
+      "bytes": 73
+    },
+    "helper-template-provenance.json": {
+      "sha256": "aa73a8edf2c3a0b3c0ecebb6d34732311947e25033745cedef36ed1078abf799",
+      "bytes": 491
+    },
+    "release-gate-surefire.zip": {
+      "sha256": "588986d930fe86719961a095da6c17723f40d091e8bfc20b30e1864a0b38e080",
+      "bytes": 304057
+    },
+    "reproducibility-tools.zip": {
+      "sha256": "338493c4c8b0cad03598d9f2f69765bc636a5f1d933dfb82c201d9f5bb1d9e4a",
+      "bytes": 23403
+    },
+    "cleanup.json": {
+      "sha256": "520dba02a3f6509d094403c8fabf4d176deea86805a68fc527a642007c812963",
+      "bytes": 3231
+    },
+    "root-preservation.json": {
+      "sha256": "d17361524f8703b58c15c47b61e97f3ff4b181d5e7cba2201438299823beb9f9",
+      "bytes": 899
+    },
+    "receipt-documentation-verification.json": {
+      "sha256": "59a17846e5213f27c2ec2c2c85cd01a6c2fabaa8c9ef5465ac3ac8f69fac100b",
+      "bytes": 71
+    }
+  },
+  "cleanup": {
+    "verified_utc": "2026-12-06T16:40:58.0558230-05:00",
+    "resolved_workspace_scope": true,
+    "no_reparse_points": true,
+    "no_active_review_release_java": true,
+    "archives_entrywise_sha256_verified": true,
+    "removed": [
+      {
+        "path": ".dependencies/review-pr81/target",
+        "files": 2718,
+        "logical_bytes": 14422636
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.4.3/.dependencies/release-build-1.9.4.3",
+        "files": 2718,
+        "logical_bytes": 171312271
+      },
+      {
+        "path": ".dependencies/review-pr81/.dependencies/JLinAlg-0.3.6-library.jar",
+        "files": 1,
+        "logical_bytes": 2691140
+      },
+      {
+        "path": ".dependencies/review-pr81/.dependencies/jdistlib-all-0.10.2.jar",
+        "files": 1,
+        "logical_bytes": 43416685
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.4.3/.dependencies/JLinAlg-0.3.6-library.jar",
+        "files": 1,
+        "logical_bytes": 2691140
+      },
+      {
+        "path": ".dependencies/release-worktree-1.9.4.3/.dependencies/jdistlib-all-0.10.2.jar",
+        "files": 1,
+        "logical_bytes": 43416685
+      },
+      {
+        "path": ".dependencies/v1943/test-temp",
+        "files": 15,
+        "logical_bytes": 4682752
+      },
+      {
+        "path": ".dependencies/v1943/release-test-temp",
+        "files": 8,
+        "logical_bytes": 2459136
+      },
+      {
+        "path": ".dependencies/v1943/java-state-search-temp",
+        "files": 5,
+        "logical_bytes": 2201088
+      },
+      {
+        "path": ".dependencies/v1943/exact-jar-2yo1qjei/tmp",
+        "files": 12,
+        "logical_bytes": 4424704
+      },
+      {
+        "path": ".dependencies/v1943/public-synthetic/compat-wpbjdu7p/tmp",
+        "files": 0,
+        "logical_bytes": 0
+      },
+      {
+        "path": ".dependencies/v1943/build-receipt.py",
+        "files": 1,
+        "logical_bytes": 5408
+      },
+      {
+        "path": ".dependencies/v1943/check-links.py",
+        "files": 1,
+        "logical_bytes": 2131
+      },
+      {
+        "path": ".dependencies/v1943/cleanup.ps1",
+        "files": 1,
+        "logical_bytes": 7207
+      },
+      {
+        "path": ".dependencies/v1943/github-release.py",
+        "files": 1,
+        "logical_bytes": 11795
+      },
+      {
+        "path": ".dependencies/v1943/notes.md",
+        "files": 1,
+        "logical_bytes": 4805
+      },
+      {
+        "path": ".dependencies/v1943/prepare-release.py",
+        "files": 1,
+        "logical_bytes": 3390
+      },
+      {
+        "path": ".dependencies/v1943/qualify-compatibility.py",
+        "files": 1,
+        "logical_bytes": 8510
+      },
+      {
+        "path": ".dependencies/v1943/verify-package.py",
+        "files": 1,
+        "logical_bytes": 16059
+      }
+    ],
+    "removed_files": 5488.0,
+    "removed_logical_bytes": 291777542.0,
+    "protected_files": 252,
+    "protected_hashes_unchanged": true,
+    "retained_temporary_scientific_state": [],
+    "archives": {
+      "gate_reports": {
+        "sha256": "588986d930fe86719961a095da6c17723f40d091e8bfc20b30e1864a0b38e080",
+        "name": "release-gate-surefire.zip"
+      },
+      "tools": {
+        "sha256": "338493c4c8b0cad03598d9f2f69765bc636a5f1d933dfb82c201d9f5bb1d9e4a",
+        "name": "reproducibility-tools.zip"
+      }
+    }
+  },
+  "unrelated_root_work_preserved": true,
+  "receipt_documentation": {
+    "files": 2,
+    "local_links_and_anchors": 46,
+    "passed": true
+  }
+}

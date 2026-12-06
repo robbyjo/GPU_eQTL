@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.4.3](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.3) — 2026-12-06
+
+- Add opt-in `--conditional-cycle-search-states 0..1024` for bounded alternative conditioning-set searches, with alias-aware proposals and mandatory full-locus verification.
+- Distinguish an exhausted full scan from an estimable P=1 association; preserve finite retained tests, signal caps, exact masks and fixed cis adjustment.
+- Omitted-option v1.9.4.2 checkpoints and null identities remain compatible. Enabling/changing the new budget requires fresh result paths. See [upgrade guidance](docs/RELEASE_NOTES_1.9.4.3.md#upgrade-and-compatibility).
+
 ## [1.9.4.2](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.2) — 2026-12-05
 
 - Reject conditioned responses explained within FP64 projection accuracy. Preserve small contrasts with equivalent intercept encodings and stable joint-effect reporting.

@@ -134,6 +134,16 @@ class QPooledConditionalFixedCovarianceTest {
         for(int i=1;i<csv.size();i++)assertEquals(csv.get(i).replace(",false,1,1",",true,1,0"),Files.readAllLines(root.resolve("stream.csv")).get(i));
     }
     @Test void fixedCovarianceCudaMatchesScalar()throws Exception{checkBackend(new gov.nih.gpu.cuda.CudaGpuBackend());}
+    @Test void optionalStateRecoveryNeverRefitsFixedCovariance()throws Exception {
+        var d=QPooledPedigreeModelTest.data();var model=QPooledPedigreeModelTest.model(d);var base=model.fixedNullGeometry(MASK);
+        Random random=new Random(7309);double[][] g=new double[2][96];double[] y=new double[96];
+        for(int i=0;i<96;i++){g[0][i]=random.nextInt(3);g[1][i]=random.nextInt(3);y[i]=3*g[0][i]+2*g[1][i]+.3*d.y()[i];}
+        var covariance=base.fit(y);int fits=model.fitExecutions();var locus=QPooledConditionalRunner.memoryLocus(new String[]{"a","b"},g,base);
+        var primary=new QPooledConditionalRunner.Selection(List.of(0),List.of(),Map.of(0,-10.),Map.of(0,1),"selection-cycle",Double.NaN,0,0,"synthetic-forced-cycle",null);
+        var result=QPooledConditionalRunner.searchCycleSelections("synthetic-fixed-state",base,y,locus,null,null,false,20,-3,primary,4,covariance);
+        assertEquals("complete",result.status());assertEquals(List.of(0,1),result.selected());assertEquals(fits,model.fitExecutions());
+        for(var hit:result.finalTests()){assertArrayEquals(covariance.variance,hit.fit().variance,0);assertTrue(Double.isNaN(hit.fit().maximumScore));}
+    }
     @Test void fixedCovarianceOpenClMatchesScalar()throws Exception{checkBackend(new gov.nih.gpu.opencl.JoclGpuBackend());}
     @Test void fixedCovarianceCpuMatchesScalar()throws Exception{checkBackend(new gov.nih.gpu.cpu.CpuBackend());}
     private void checkBackend(GpuBackend backend)throws Exception {
