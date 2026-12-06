@@ -15,11 +15,26 @@ final class QPooledConditionalRunner {
     private static final String ALGORITHM="pooled-conditional-cis-v2-projection-guard";
     enum BackwardPass { EVERY_STEP, FINAL }
     private static boolean fixedCovariance(QeQTLAnalysisConfig config){return config.getConditionalCovariance().equals("fixed-null");}
-    private static String algorithm(QeQTLAnalysisConfig config){return (config.getConditionalTrans()?"pooled-conditional-trans-v2-fixed-cis-projection-guard":ALGORITHM)+(config.getConditionalBackward().equals("final")?";backward-final-v1":"")+(config.getConditionalCycleRestarts()>0?";verified-cycle-restarts-v1:"+config.getConditionalCycleRestarts():"")+(config.getConditionalCycleSearchStates()>0?";verified-cycle-state-search-v3:"+config.getConditionalCycleSearchStates():"")+(fixedCovariance(config)?";fixed-null-covariance-v1":"");}
+    private static String algorithm(QeQTLAnalysisConfig config){return (config.getConditionalTrans()?"pooled-conditional-trans-v2-fixed-cis-projection-guard":ALGORITHM)+(config.getConditionalBackward().equals("final")?";backward-final-v1":"")+(config.getConditionalCycleRestarts()>0?";verified-cycle-restarts-v1:"+config.getConditionalCycleRestarts():"")+(config.getConditionalCycleSearchStates()>0?";verified-cycle-state-search-v3:"+config.getConditionalCycleSearchStates():"")+(fixedCovariance(config)?";fixed-null-covariance-v2":"");}
     static final String HEADER="SNP,Probe,N,DF,Effect,SE,Statistic,log10P,Test,Status,SelectionOrder,ForwardLog10P,ConditioningVariants,VarianceComponents,REMLLogLik,Iterations,MaxProjectedScore,Rank,JointEffect,JointSE,JointWaldLog10P,SampleMaskSHA256";
     static final String AUDIT="Trait\tN\tRank\tCohortN\tEligibleCisVariants\tSignals\tStatus\tRemainingMinLog10P\tNullFitsRequested\tScans\tSelectionTrace\tSampleMaskSHA256";
     private static final String COVARIANCE_COLUMNS="CovariancePolicy,CovarianceFitRank,CovarianceFitREMLLogLik,CovarianceFitMaxProjectedScore,CovarianceFitIterations,CovarianceFitReused,CovarianceFitsRequested,CovarianceFitsExecuted";
     private static String covarianceAudit(QPooledPedigreeModel.Fit fit){return fit==null?"fixed-null\tNA\tNaN\tNaN\t0\tNA\t0\t0":"fixed-null\t"+fit.geometry.p+"\t"+fit.logLik+"\t"+fit.maximumScore+"\t"+fit.iterations+"\t"+fit.reused+"\t1\t"+(fit.reused?0:1);}
+    @FunctionalInterface
+    private interface ResultRows { void write(Writer writer,String covarianceCsv)throws Exception; }
+
+    private static String recoverCovarianceAudit(QPooledResultCheckpoint audits,int trait,String prefix,String current)throws IOException {
+        if(audits.matchesCommittedText(trait,prefix+current+"\n"))return current;
+        // A restarted worker may reuse the immutable null first fitted by the interrupted worker.
+        // Accept its original provenance only if the entire signed audit row agrees.
+        String executed="\tfalse\t1\t1",reused="\ttrue\t1\t0";
+        if(current.endsWith(reused)||current.endsWith(executed)) {
+            boolean wasReused=current.endsWith(reused);
+            String other=current.substring(0,current.length()-(wasReused?reused:executed).length())+(wasReused?executed:reused);
+            if(audits.matchesCommittedText(trait,prefix+other+"\n"))return other;
+        }
+        throw new IOException("Recomputed fixed-null selection differs from its committed audit for trait "+trait);
+    }
     static String cisAuditHeader(String dosageSuffix) {
         return dosageSuffix.isEmpty() ? AUDIT : AUDIT+"\tGenotypeQC";
     }
@@ -78,14 +93,16 @@ final class QPooledConditionalRunner {
                 var row=reader.readBlock(1);if(row==null||row.rowOffset()!=t||row.rowCount()!=1)throw new IOException("Conditional trait source changed");
                 String trait=row.rowIds()[0];requireDelimited(trait);
                 if(requested!=null&&requested.contains(trait))found.add(trait);
-                if(results.isComplete(t)&&audits.isComplete(t))continue;
+                boolean resultComplete=results.isComplete(t),auditComplete=audits.isComplete(t);
+                if(resultComplete&&auditComplete)continue;
+                if(fixedCovariance&&resultComplete)throw new IOException("Committed fixed-null result is missing its prerequisite audit for trait "+trait);
+                ResultRows rowsToWrite=(w,covariance)->{};
                 QMixedModelRunner.requireUnchanged(config,stamp);
                 String report;
                 String covarianceAudit=covarianceAudit(null);
                 String fixedAudit=cisMode+"\tNA\tNA\t";
                 if(requested!=null&&!requested.contains(trait)) {
                     report=trait+"\t0\t0\tNA\t0\t0\tnot-requested\tNaN\t0\t0\t\tNA\n";
-                    if(!results.isComplete(t))results.writeBlock(t,w->{});
                 } else {
                     double[] complete=row.values()[0];int[] mask=observedMask(complete);
                     double[] y=Arrays.stream(mask).mapToDouble(i->complete[i]).toArray();
@@ -93,8 +110,17 @@ final class QPooledConditionalRunner {
                     try {
                         var geometry=fixedCovariance?model.fixedNullGeometry(mask):model.geometry(mask);
                         // Estimate the original covariate-only covariance before ANY cis conditioning.
-                        var covarianceFit=fixedCovariance?QPooledNullCache.fit(geometry,y,trait,nulls,config.getRebuildCache()):null;
-                        if(fixedCovariance)covarianceAudit=covarianceAudit(covarianceFit);
+                        QPooledPedigreeModel.Fit covarianceFit=null;
+                        if(fixedCovariance) {
+                            int previousExecutions=model.fitExecutions();
+                            try {
+                                covarianceFit=QPooledNullCache.fit(geometry,y,trait,nulls,config.getRebuildCache());
+                                covarianceAudit=covarianceAudit(covarianceFit);
+                            } catch(QPooledPedigreeModel.Unestimable error) {
+                                covarianceAudit="fixed-null\tNA\tNaN\tNaN\t0\tNA\t1\t"+(model.fitExecutions()-previousExecutions);
+                                throw error;
+                            }
+                        }
                         List<String> fixed=new ArrayList<>();
                         if (trans) {
                             Locus local=new CachedLocus(raw,cisRows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,
@@ -110,25 +136,30 @@ final class QPooledConditionalRunner {
                         Locus locus=new CachedLocus(raw,rows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,config.getConditionalCacheBytes());
                         Selection selection=select(config,trait,geometry,y,locus,pool,nulls,covarianceFit);
                         double[][] joint=jointEffects(geometry,y,locus,selection);
-                        if(!results.isComplete(t))results.writeBlock(t,w->{
+                        rowsToWrite=(w,covariance)->{
                             for(int k=0;k<selection.finalTests.size();k++) {
                                 Hit hit=selection.finalTests.get(k);var a=hit.association;var fit=hit.fit;
                                 StringJoiner conditioning=new StringJoiner(";");fixed.forEach(conditioning::add);for(int index:selection.selected)if(index!=hit.row)conditioning.add(locus.id(index));
                                 String test="conditional-"+(trans?"trans-":"")+(fixedCovariance?"fixed-null-":"")+"pedigree-block-score";
-                                String covariance=fixedCovariance?","+covarianceAudit(covarianceFit).replace('\t',','):"";
                                 w.write(csv(locus.id(hit.row))+","+csv(trait)+","+sampleCount+",1,"+a.beta()+","+a.se()+","+a.statistic()+","+a.log10P()+","+test+","+selection.status+","+selection.order.get(hit.row)+","+selection.forward.get(hit.row)+","+csv(conditioning.toString())+","+csv(fit.variances())+","+fit.logLik+","+(fixedCovariance?0:fit.iterations)+","+(fixedCovariance?Double.NaN:fit.maximumScore)+","+fit.geometry.p+","+joint[k][0]+","+joint[k][1]+","+joint[k][2]+","+maskHash+covariance+"\n");
                             }
-                        });
+                        };
                         report=trait+"\t"+geometry.n+"\t"+geometry.p+"\t"+model.cohortCounts(mask)+"\t"+rows.length+"\t"+selection.selected.size()+"\t"+selection.status+"\t"+selection.remainingLog10P+"\t"+selection.fits+"\t"+selection.scans+"\t"+selection.trace+"\t"+maskHash+"\n";
                     }catch(QPooledPedigreeModel.Unestimable error) {
                         if(!config.getSkipUnestimableTraits())throw error;
-                        if(!results.isComplete(t))results.writeBlock(t,w->{});
                         report=trait+"\t"+mask.length+"\tNA\t"+model.cohortCounts(mask)+"\t"+rows.length+"\t0\tunestimable:"+clean(error.getMessage())+"\tNaN\t0\t0\t\t"+maskHash+"\n";
                     }
                 }
                 String extra=trans?"\t"+fixedAudit:taggedCis?"\t"+dosageSuffix.substring(1):"";
-                final String audit=report.substring(0,report.length()-1)+extra+(fixedCovariance?"\t"+covarianceAudit:"")+"\n";
-                if(!audits.isComplete(t))audits.writeBlock(t,w->w.write(audit));
+                String auditPrefix=report.substring(0,report.length()-1)+extra+(fixedCovariance?"\t":"");
+                if(fixedCovariance&&auditComplete)covarianceAudit=recoverCovarianceAudit(audits,t,auditPrefix,covarianceAudit);
+                final String audit=auditPrefix+(fixedCovariance?covarianceAudit:"")+"\n";
+                final String covarianceCsv=fixedCovariance?","+covarianceAudit.replace('\t',','):"";
+                final ResultRows resultRows=rowsToWrite;
+                // The audit owns fixed-null execution provenance, including for zero-signal traits.
+                if(fixedCovariance&&!auditComplete)audits.writeBlock(t,w->w.write(audit));
+                if(!resultComplete)results.writeBlock(t,w->resultRows.write(w,covarianceCsv));
+                if(!fixedCovariance&&!auditComplete)audits.writeBlock(t,w->w.write(audit));
                 QMixedModelRunner.requireUnchanged(config,stamp);
                 System.out.println("Conditional "+(trans?"trans ":"cis ")+trait+": "+audit.strip());
             }

@@ -521,12 +521,19 @@ final class QPooledPedigreeModel {
         }
         private Fit(Geometry geometry,double[] variance,double[] weights,double[] py,double[][] inverse,double responseScale,double logLik,double maximumScore,int iterations,boolean reused,double[] preparedScoreBasis){
             this.geometry=geometry;this.variance=variance;this.weights=weights;this.py=py;this.inverse=inverse;this.responseScale=responseScale;this.logLik=logLik;this.maximumScore=maximumScore;this.iterations=iterations;this.reused=reused;
-            int n=geometry.n,p=geometry.p;sqrtWeights=new double[n];double[] design=new double[Math.multiplyExact(n,p)];
-            for(int i=0;i<n;i++){sqrtWeights[i]=Math.sqrt(weights[i]);for(int a=0;a<p;a++)design[i*p+a]=sqrtWeights[i]*geometry.q[i][a];}
-            // Reconstruct from the immutable null. The
-            // fitted model and serialized state do not change with this score basis.
-            if(preparedScoreBasis!=null)scoreBasis=preparedScoreBasis;
-            else try(var algebra=SpectralLinearAlgebra.open()){scoreBasis=algebra.projectResidual(design,new double[n],n,p).orthonormalColumns();}
+            int n=geometry.n,p=geometry.p;
+            sqrtWeights=new double[n];
+            for(int i=0;i<n;i++)sqrtWeights[i]=Math.sqrt(weights[i]);
+            if(preparedScoreBasis!=null) {
+                scoreBasis=preparedScoreBasis;
+            } else {
+                // Reconstruct the weighted score basis from the immutable REML null.
+                double[] design=new double[Math.multiplyExact(n,p)];
+                for(int i=0;i<n;i++)for(int a=0;a<p;a++)design[i*p+a]=sqrtWeights[i]*geometry.q[i][a];
+                try(var algebra=SpectralLinearAlgebra.open()) {
+                    scoreBasis=algebra.projectResidual(design,new double[n],n,p).orthonormalColumns();
+                }
+            }
         }
         /** Rows in rotated, whitened sample coordinates. Their Gram matrix is G' P G. */
         double[][] skatResiduals(double[][] centered, gov.nih.eqtl.settest.QSetMatrixOperations products) {

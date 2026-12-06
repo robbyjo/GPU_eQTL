@@ -286,8 +286,15 @@ optimization is attempted. `REMLLogLik` evaluates the restricted likelihood
 at the held covariance; it is not a maximized conditional REML likelihood.
 The audit renames `NullFitsRequested` to `GLSFitsRequested` and appends the same
 covariance fields. GLS counts include distinct mean-fit cache misses, including
-the empty selected set; covariance counts are separate. Nonrequested or
-unestimable-original-null traits have no successful baseline fit to report.
+the empty selected set. A trait skipped before a covariance request has zero
+requests and executions. If the baseline fitting routine is called and rejects
+the response as unestimable, the audit records one request and one execution.
+Convergence and cache-reuse fields are unavailable for that failed fit.
+
+The fixed-null checkpoint commits the signed trait audit before its signal rows.
+If that write pair is interrupted, the audit supplies the original fit provenance
+when the signal rows are recovered. Use fresh result and checkpoint paths for
+the version-2 fixed-null format when upgrading from experimental PR builds.
 Audit fit/scan totals for conditional trans still cover the trans selection;
 any on-demand cis selection uses the same baseline covariance.
 
@@ -332,7 +339,8 @@ The default cis conditioning mode is `unique`. Supply the original result CSV
 with its adjacent `.conditional.tsv` audit. Each requested phenotype needs
 a completed cis audit, including phenotypes with zero surviving cis signals.
 The reader checks the exact phenotype and SNP IDs, observed sample-mask digest,
-eligible cis count, final selection status and result count. Use the same
+eligible cis count, final selection status and result count. Fixed-null signal
+rows must also match their audit on all eight original covariance-fit fields. Use the same
 genome build, allele coding, phenotype transformation, genotype QC, covariates
 and pedigree as the cis analysis. The cis CSV and audit do not record every
 upstream model setting. Omitting the CSV computes conditional cis selection
