@@ -31,8 +31,28 @@ selection order for retained variants describe the winning restart. The
 algorithm is exploratory adaptive selection and does not guarantee convergence
 or selection-adjusted error control. Recovery does not resolve signal caps.
 Enabling recovery or changing its budget requires fresh result/checkpoint
-paths; the disabled default retains its earlier checkpoint identity. The same
+paths relative to a run with another budget. The same
 rules apply to conditional trans, with every fixed cis covariate preserved.
+
+## Responses explained by conditioning
+
+A conditional response can be completely explained by its fixed covariates and
+selected genotypes. Normalizing the remaining FP64 projection roundoff can
+otherwise create spurious associations, selection cycles or signal-cap hits.
+Conditioned nulls now project twice and reject a residual norm at or below
+`gamma_(N+rank) * response_norm`, where `gamma_k = k*eps/(1-k*eps)` and
+`eps = Math.ulp(1.0)`. This is a numerical accuracy check, independent of the
+response units; it adds no expression-SD or variant filter. When the design
+contains an intercept, centering before normalization preserves representable
+small contrasts in responses with a large offset.
+
+Such a fit fails explicitly as unestimable. With `--skip-unestimable-traits`,
+the audit retains that reason; it is not a completed zero-signal analysis.
+The guard also applies to fixed cis adjustment and nested conditional trans.
+Conditional cis/trans result identities are now version 2 and conditioned
+null-cache keys version 7. Use fresh conditional result/checkpoint paths and
+rerun prior conditional analyses that may have reached near-explained designs.
+Unconditioned marginal fits and their version-6 null identities are unchanged.
 
 ## Run
 
@@ -112,8 +132,8 @@ bounded in-memory reuse, including requests served by the disk null cache.
 Evicted conditioning sets can be requested again. When all added variants survive, the number of fitted
 conditioning sets grows linearly rather than quadratically with signal count.
 
-Omitting `--conditional-backward` retains the original `every-step` procedure
-and checkpoint identity. Keep the option omitted when resuming an older run:
+Omitting `--conditional-backward` retains the original `every-step` procedure.
+Within the corrected conditional identity, keep the option omitted when resuming:
 adding even an explicit default changes the signed configuration. The schedules can follow different selection paths
 and select different variants; final refinement is an explicit method choice,
 not a numerically equivalent shortcut. It has a separate result identity and
