@@ -216,6 +216,18 @@ completed independent-signal sets.
   when changing selection thresholds, input files, requested traits or backend
   identity.
 
+Large cycle-search budgets can produce long `SelectionTrace` fields. Preserve
+the complete trace when reading the TSV. For Python's standard CSV reader,
+set an explicit bounded field limit before parsing:
+
+```python
+import csv
+
+csv.field_size_limit(64 * 1024 * 1024)
+with open("conditional-signals.csv.conditional.tsv", newline="") as stream:
+    audits = list(csv.DictReader(stream, delimiter="\t"))
+```
+
 `--conditional-cache-mb` bounds the optional per-phenotype rotated genotype
 cache; zero streams indexed tiles on every pass. Heap headroom provides an
 additional bound. Neither path constructs a dense sample projector or a full
