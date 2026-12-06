@@ -189,7 +189,69 @@ variant-by-variant LD matrix. Runtime depends on cis size, masks, conditioning
 rounds, REML convergence and cache residency. Benchmark representative inputs
 before extrapolating throughput.
 
-## Inference
+## Fixed null covariance (opt-in)
+
+`--conditional-covariance refit|fixed-null` defaults to `refit`, preserving
+the existing conditional model, output schema and checkpoint identity. With
+`fixed-null`, estimate the full variance-component vector once per phenotype
+and exact observed-sample mask under the original covariate-only model. Hold
+both pedigree and cohort residual components fixed throughout forward and
+backward selection, all leave-one-out tests, the full-locus stopping scan and
+joint GLS reporting. The SNP and covariate coefficients are still refitted by
+GLS. The response scale is also held fixed; conditional residuals are never
+renormalized to estimate a new variance. For example, add:
+
+```sh
+--conditional-covariance fixed-null --conditional-backward final
+```
+
+This avoids repeated REML optimization and covariance-update feedback. It is
+a variance-reuse approximation: a strong cis effect can inflate the original
+null variance, changing standard errors, P-values and power relative to
+conditional covariance refitting. It does not guarantee stepwise convergence,
+remove signal caps or calibrate adaptive inference. Completed sets still need
+significant leave-one-out tests and an insignificant full original-locus scan.
+Unresolved cycles, caps, baseline covariance nonconvergence and rank failures
+remain explicit. The original null uses the FP64 projection/centering guard;
+an original covariate-explained response is unestimable. A response explained
+only after adding SNPs has a valid GLS mean fit under the positive fixed
+covariance, without normalizing its projection roundoff.
+
+Fixed-null results require fresh result/checkpoint paths. Only the original
+guarded covariate-only REML fit enters the immutable shared-null cache;
+conditional GLS fits never enter that cache. Unconditioned marginal fitting
+and its v6 keys are unchanged. Reusing a compatible baseline null performs
+zero new covariance optimizations. Genotype tile caching/streaming and both
+backward schedules remain available.
+
+Fixed-null CSVs add `fixed-null` to the test name and append
+`CovariancePolicy`, `CovarianceFitRank`, `CovarianceFitREMLLogLik`,
+`CovarianceFitMaxProjectedScore`, `CovarianceFitIterations`,
+`CovarianceFitReused`, `CovarianceFitsRequested` and `CovarianceFitsExecuted`.
+These fields describe the original null covariance fit. Per-row `Iterations`
+is zero and `MaxProjectedScore` is NaN because no conditional covariance
+optimization is attempted. `REMLLogLik` evaluates the restricted likelihood
+at the held covariance; it is not a maximized conditional REML likelihood.
+The audit renames `NullFitsRequested` to `GLSFitsRequested` and appends the same
+covariance fields. GLS counts include distinct mean-fit cache misses, including
+the empty selected set; covariance counts are separate. Nonrequested or
+unestimable-original-null traits have no successful baseline fit to report.
+Audit fit/scan totals for conditional trans still cover the trans selection;
+any on-demand cis selection uses the same baseline covariance.
+
+For conditional trans, estimate covariance **before** adding fixed cis hits,
+whether hits are imported, selected on demand or supplied by `all` mode. The
+original covariance is held through cis and trans mean fits. The import reader
+requires a matching covariance-policy schema and checks identifiers, masks,
+counts and completion. It cannot establish full upstream model equivalence.
+Preserve the cis analysis protocol and software provenance.
+
+The general variance-reuse tradeoff is discussed by
+[EMMAX (Kang et al., 2010)](https://pmc.ncbi.nlm.nih.gov/articles/PMC3092069/)
+and [GEMMA (Zhou and Stephens, 2012)](https://pmc.ncbi.nlm.nih.gov/articles/PMC3386377/).
+These references do not validate this particular pooled stepwise procedure.
+
+## Adaptive inference
 
 The default cutoff is nominal. Adaptive selection does not establish FDR/FWER
 control or valid post-selection confidence intervals. Prespecify testing
