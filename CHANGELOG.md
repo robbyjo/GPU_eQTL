@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.4.4](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.4) — 2026-12-06
+
+- Add `--conditional-covariance fixed-null` to reuse the original pedigree and cohort covariance through pooled conditional cis and trans SNP selection.
+- Preserve paired result and audit provenance on resume, count attempted baseline fits, and validate imported fixed-null cis signal evidence against its audit.
+- Fixed-null runs need fresh result and checkpoint paths. Omit the new option to resume matching v1.9.4.3 refitted runs. [Upgrade guidance](docs/RELEASE_NOTES_1.9.4.4.md#upgrade-and-compatibility)
+
 ## [1.9.4.3](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.3) — 2026-12-06
 
 - Add opt-in `--conditional-cycle-search-states 0..1024` for bounded alternative conditioning-set searches, with alias-aware proposals and mandatory full-locus verification.
