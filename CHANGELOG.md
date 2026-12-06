@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.4.2](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.2) — 2026-12-05
+
+- Reject conditioned responses explained within FP64 projection accuracy. Preserve small contrasts with equivalent intercept encodings and stable joint-effect reporting.
+- Add opt-in `--conditional-cycle-restarts 0..64` with retained leave-one-out tests and mandatory full-locus verification; unresolved searches remain explicit.
+- Use fresh conditional result/checkpoint paths. Compatible unconditioned null/raw identities remain reusable. See [upgrade guidance](docs/RELEASE_NOTES_1.9.4.2.md#upgrade-and-rerun-guidance).
+
 ## [1.9.4.1](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.1) — 2026-12-03
 
 - Correct partially missing GT calls, aligned mixed-model predictor ordering, reordered VCF dosage sums, rare-table HWE, empty region inputs and extreme set block sizes.
