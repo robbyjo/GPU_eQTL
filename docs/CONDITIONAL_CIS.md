@@ -34,6 +34,40 @@ Enabling recovery or changing its budget requires fresh result/checkpoint
 paths relative to a run with another budget. The same
 rules apply to conditional trans, with every fixed cis covariate preserved.
 
+If single-variant restarts still cycle, `--conditional-cycle-search-states 128`
+enables a separate bounded search over alternative conditioning sets (default
+0, maximum 1024). It starts at the cycling set and also tries backward refinement
+of the union of previously admitted variants when that union fits the original
+signal cap. Invalid/rank-deficient seed proposals are rejected. It applies the same backward
+tests, and scores every original locus variant. A bounded pool keeps the best
+512 significant additions, ordered by conditional score and then SNP ID. Up to
+16 distinct residualized genotype directions form the next proposals. Copies
+of an equivalent direction, including sign reversal, are deduplicated at the
+existing score-collinearity tolerance (`1 - squared_correlation <= 1e-12`).
+This only avoids spending proposal branches on aliases; it never filters the
+original locus or relaxes the final stopping test.
+Breadth-first traversal avoids repeatedly evaluating the same input set or
+expanding the same pruned set. Previously scanned pruned sets are marked and
+skipped within this one fixed trait/model/locus context; only small set keys
+are retained, and acceptance always has a newly completed full scan. Fit/scan
+counters record the work actually requested. This can escape an add/remove loop where always
+choosing the strongest next variant returns to the same set.
+
+Acceptance requires all retained leave-one-out tests to be finite and
+significant and a full original-locus stopping scan with no further significant
+association. No variant is permanently excluded and the signal cap is unchanged.
+Failed projection/rank or REML-convergence fits reject only that optional
+proposal, with its fit/scan counts retained; primary-search REML failures and
+unexpected input/backend errors still fail visibly. Exhausting the state budget
+leaves an unresolved `selection-cycle`, not a completed empty result. The audit
+marks state attempts, admissions, removals, failed fits and verified acceptance.
+Entry statistics/order follow the path to the retained set. This heuristic has
+no convergence or post-selection error-control guarantee. Enabling it or
+changing its budget requires fresh result/checkpoint paths. Both recovery
+options may be combined; single-variant restarts run first.
+Resume with the exact original settings: adding an explicit option, even its
+disabled value, participates in the existing checkpoint configuration digest.
+
 ## Responses explained by conditioning
 
 A conditional response can be completely explained by its fixed covariates and
