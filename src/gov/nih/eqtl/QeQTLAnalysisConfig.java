@@ -67,9 +67,9 @@ public class QeQTLAnalysisConfig {
             throw new IllegalArgumentException("Conditional selection requires FP64 pedigree-block score, explicit cis positions/window and trait batch 1");
         if(conditional && !getThresholdType().equals("none"))
             throw new IllegalArgumentException("Conditional selection uses --conditional-p; omit --threshold or use --threshold none 0");
-        if(!conditional && (get("conditional_p")!=null || get("conditional_max_signals")!=null || get("conditional_cache_mb")!=null || get("conditional_traits")!=null || get("conditional_backward")!=null || get("conditional_cycle_restarts")!=null))
+        if(!conditional && (get("conditional_p")!=null || get("conditional_max_signals")!=null || get("conditional_cache_mb")!=null || get("conditional_traits")!=null || get("conditional_backward")!=null || get("conditional_cycle_restarts")!=null || get("conditional_cycle_search_states")!=null))
             throw new IllegalArgumentException("Conditional settings require --conditional-cis or --conditional-trans");
-        getConditionalP();getConditionalMaxSignals();getConditionalCacheBytes();getConditionalBackward();getConditionalCycleRestarts();
+        getConditionalP();getConditionalMaxSignals();getConditionalCacheBytes();getConditionalBackward();getConditionalCycleRestarts();getConditionalCycleSearchStates();
 
         if(traitBatch>1&&(!block||getTraitPositionsFilename()!=null||getPredictorMissingPolicy()!=QMissingValuePolicy.ERROR))
             throw new IllegalArgumentException("mixed-trait-batch-size > 1 requires genome-wide pedigree-block score and predictor-missing error");
@@ -174,6 +174,7 @@ public class QeQTLAnalysisConfig {
     public String getConditionalTraitsFilename(){return expandPath(get("conditional_traits"),getIniPath());}
     public String getConditionalBackward(){String v=mIni.getOrDefault("conditional_backward","every-step").toLowerCase(java.util.Locale.ROOT);if(!v.equals("every-step")&&!v.equals("final"))throw new IllegalArgumentException("conditional-backward must be every-step or final");return v;}
     public int getConditionalCycleRestarts(){int v=Integer.parseInt(mIni.getOrDefault("conditional_cycle_restarts","0"));if(v<0||v>64)throw new IllegalArgumentException("conditional-cycle-restarts must be 0..64");return v;}
+    public int getConditionalCycleSearchStates(){int v=Integer.parseInt(mIni.getOrDefault("conditional_cycle_search_states","0"));if(v<0||v>1024)throw new IllegalArgumentException("conditional-cycle-search-states must be 0..1024");return v;}
     public String getTraitPositionsFilename() { return expandPath(get("trait_positions"),getIniPath()); }
     public String getMixedNullCacheDirectory() { return expandPath(get("mixed_null_cache_dir"),getIniPath()); }
     public int getMixedTraitBatchSize() {
