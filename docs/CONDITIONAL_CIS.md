@@ -56,6 +56,9 @@ choosing the strongest next variant returns to the same set.
 Acceptance requires all retained leave-one-out tests to be finite and
 significant and a full original-locus stopping scan with no further significant
 association. No variant is permanently excluded and the signal cap is unchanged.
+A freshly completed scan with no estimable remaining variants is also a valid
+stop, including at `--conditional-p 1`. This is distinguished from an estimable
+association with P exactly one, which still meets that inclusive entry threshold.
 Failed projection/rank or REML-convergence fits reject only that optional
 proposal, with its fit/scan counts retained; primary-search REML failures and
 unexpected input/backend errors still fail visibly. Exhausting the state budget
@@ -67,6 +70,9 @@ changing its budget requires fresh result/checkpoint paths. Both recovery
 options may be combined; single-variant restarts run first.
 Resume with the exact original settings: adding an explicit option, even its
 disabled value, participates in the existing checkpoint configuration digest.
+The enabled search uses a version-3 state-search identity; experimental
+version-2 search checkpoints require fresh paths. Omitted-option identities
+and both conditioned/unconditioned fitted-null identities remain unchanged.
 
 ## Responses explained by conditioning
 

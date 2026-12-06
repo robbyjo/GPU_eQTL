@@ -6,9 +6,23 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.io.TempDir;
+import gov.nih.gpu.*;
 
 class QPooledConditionalStateSearchTest {
+    @Test void noRemainingEstimableVariantIsAValidStopAtPThresholdOne()throws Exception {
+        var d=QPooledPedigreeModelTest.data();
+        var base=QPooledPedigreeModelTest.model(d).geometry(java.util.stream.IntStream.range(0,96).toArray());
+        var locus=QPooledConditionalRunner.memoryLocus(new String[]{"selected","alias"},new double[][]{d.g(),d.g()},base);
+        var fit=base.fit(d.y());double[] g=locus.rotated(0,1)[0];var a=fit.score(g,fit.products(g));
+        var cycle=new QPooledConditionalRunner.Selection(List.of(0),List.of(new QPooledConditionalRunner.Hit(0,a,fit)),Map.of(0,a.log10P()),Map.of(0,1),"selection-cycle",Double.NaN,1,1,"add:selected:"+a.log10P(),null);
+        var result=QPooledConditionalRunner.searchCycleSelections("exhausted-at-one",base,d.y(),locus,null,null,false,20,0,cycle,4);
+        assertEquals("complete",result.status(),"A full scan with only a collinear alias is exhausted even at conditional P=1");
+        assertEquals(List.of(0),result.selected());assertEquals(0,result.remainingLog10P());
+        assertTrue(result.trace().endsWith("cycle-state-full-locus-verified"));
+    }
+
     @Test void theBoundedUnionOfPreviouslyAdmittedVariantsIsAlsoRefined()throws Exception {
         var old=model("selection-cycle",List.of(0),Double.NaN);
         var primary=new QPooledConditionalRunner.Selection(old.selected(),old.finalTests(),Map.of(0,-9.0,1,-10.0),Map.of(0,1,1,2),old.status(),old.remainingLog10P(),old.fits(),old.scans(),old.trace(),null);
@@ -85,6 +99,10 @@ class QPooledConditionalStateSearchTest {
         }
         var weak=new QPooledConditionalRunner.Selection(List.of(1),List.of(new QPooledConditionalRunner.Hit(1,new QPooledPedigreeModel.Association(0,1,0,0,"ok"),null)),Map.of(1,-9.0),Map.of(1,1),"complete",0,1,1,"",null);
         assertEquals("selection-cycle",QPooledConditionalRunner.searchCycleStates(primary,1,20,-7,request->new QPooledConditionalRunner.StateExpansion(weak,List.of())).status());
+        var atOne=model("complete",List.of(1),0);
+        assertEquals("selection-cycle",QPooledConditionalRunner.searchCycleStates(primary,1,20,0,request->new QPooledConditionalRunner.StateExpansion(atOne,List.of(),false)).status(),"An estimable P=1 association still meets the inclusive P=1 entry threshold");
+        var nonfinite=model("complete",List.of(1),Double.NaN);
+        assertEquals("selection-cycle",QPooledConditionalRunner.searchCycleStates(primary,1,20,0,request->new QPooledConditionalRunner.StateExpansion(nonfinite,List.of(),true)).status(),"An exhaustion flag cannot validate nonfinite stopping evidence");
     }
     @Test void proposalFitFailuresRetainCountersAndDoNotMaskUnexpectedFailures()throws Exception {
         var primary=model("selection-cycle",List.of(0),Double.NaN);
@@ -101,5 +119,42 @@ class QPooledConditionalStateSearchTest {
         config.set("resume","true");config.set("conditional_cycle_search_states","0");assertThrows(java.io.IOException.class,()->QPooledConditionalPipelineTest.run(config));assertArrayEquals(old,Files.readAllBytes(output));
         config.set("conditional_cycle_search_states","16");assertThrows(java.io.IOException.class,()->QPooledConditionalPipelineTest.run(config));assertArrayEquals(old,Files.readAllBytes(output));
         config.set("resume","false");config.set("output_file",root.resolve("search.csv").toString());QPooledConditionalPipelineTest.run(config);assertArrayEquals(old,Files.readAllBytes(root.resolve("search.csv")));
+    }
+    @Test void fixedCisStateSearchCpuMatchesFreshScalarModels()throws Exception {checkFixedCisBackend(new gov.nih.gpu.cpu.CpuBackend());}
+    @Test void fixedCisStateSearchCudaMatchesFreshScalarModels()throws Exception {checkFixedCisBackend(new gov.nih.gpu.cuda.CudaGpuBackend());}
+    @Test void fixedCisStateSearchOpenClMatchesFreshScalarModels()throws Exception {checkFixedCisBackend(new gov.nih.gpu.opencl.JoclGpuBackend());}
+    private void checkFixedCisBackend(GpuBackend backend)throws Exception {
+        List<GpuDevice> devices;
+        try{devices=new GpuRuntime(backend).getGpuDevices(true,true);}catch(RuntimeException|LinkageError error){Assumptions.abort("Runtime unavailable: "+error);return;}
+        Assumptions.assumeFalse(devices.isEmpty(),"No eligible backend");
+        var d=QPooledPedigreeModelTest.data();var model=QPooledPedigreeModelTest.model(d);
+        Random random=new Random(20261202);double[][] all=new double[3][96];double[] response=new double[96],cis=new double[96];
+        for(int i=0;i<96;i++) {
+            all[1][i]=random.nextInt(3);all[2][i]=random.nextInt(3);all[0][i]=all[1][i]+all[2][i]+.6*random.nextGaussian();
+            cis[i]=Math.sin((i+1)*.713);response[i]=3*(all[1][i]+all[2][i])+.05*random.nextGaussian()+2*cis[i];
+        }
+        try(var pool=new GpuContextPool(new GpuContext[]{devices.get(0).openContext()})) {
+            QPooledScoreRunner.compile(pool);
+            for(boolean missing:new boolean[]{false,true}) {
+                int[] mask=java.util.stream.IntStream.range(0,96).filter(i->!missing||i!=7&&i!=52).toArray();
+                double[] y=Arrays.stream(mask).mapToDouble(i->response[i]).toArray(),fixed=Arrays.stream(mask).mapToDouble(i->cis[i]).toArray();
+                double[][] g=Arrays.stream(all).map(row->Arrays.stream(mask).mapToDouble(i->row[i]).toArray()).toArray(double[][]::new);
+                var base=model.geometry(mask).conditionedOnCis(new double[][]{fixed},false);
+                var locus=QPooledConditionalRunner.memoryLocus(new String[]{"proxy","trans-1","trans-2"},g,base);
+                var fit=base.fit(y);double[] rotated=locus.rotated(0,1)[0];var a=fit.score(rotated,fit.products(rotated));
+                var cycle=new QPooledConditionalRunner.Selection(List.of(0),List.of(new QPooledConditionalRunner.Hit(0,a,fit)),Map.of(0,a.log10P()),Map.of(0,1),"selection-cycle",Double.NaN,1,1,"add:proxy:"+a.log10P(),null);
+                var actual=QPooledConditionalRunner.searchCycleSelections("fixed-cis-state",base,y,locus,pool,null,false,20,-3,cycle,16);
+                var reference=QPooledConditionalRunner.select("fresh-fixed-cis",base,y,locus,-3,20,null,null,false,QPooledConditionalRunner.BackwardPass.FINAL);
+                assertEquals("complete",actual.status());assertEquals(List.of(1,2),actual.selected());assertEquals(reference.selected(),actual.selected());
+                assertEquals(8,base.p);assertEquals(10,actual.jointFit().geometry.p);
+                assertTrue(actual.remainingLog10P()>-3);
+                for(int j=0;j<2;j++) {
+                    var expected=reference.finalTests().get(j).association();var got=actual.finalTests().get(j).association();
+                    assertEquals(9,actual.finalTests().get(j).fit().geometry.p);
+                    assertEquals(expected.beta(),got.beta(),2e-7);assertEquals(expected.se(),got.se(),2e-7);assertEquals(expected.log10P(),got.log10P(),2e-7);
+                }
+            }
+            System.out.println("CONDITIONAL_STATE_SEARCH_PASS "+backend.getName()+" "+devices.get(0).getName()+" driver="+devices.get(0).getDriverVersion());
+        }
     }
 }
