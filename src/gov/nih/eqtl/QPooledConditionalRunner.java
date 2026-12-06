@@ -316,7 +316,11 @@ final class QPooledConditionalRunner {
     /** Joint GLS in original response units; selected columns follow the reported selected order. */
     static double[][] jointEffects(QPooledPedigreeModel.Geometry base,double[] y,Locus locus,Selection selection)throws Exception {
         int k=selection.selected.size();double[][] result=new double[k][3];if(k==0)return result;
-        var fit=selection.jointFit;int n=base.n,p=base.p+k;double[] design=new double[Math.multiplyExact(n,p)],response=base.rotate(y);
+        var fit=selection.jointFit;int n=base.n,p=base.p+k;double[] design=new double[Math.multiplyExact(n,p)],response=y.clone();
+        // An offset absorbed by the base design must not erase small genotype effects.
+        // Do not translate when an intercept exists only through selected genotypes.
+        if(base.hasIntercept)for(int i=0;i<n;i++)response[i]-=y[0];
+        response=base.rotate(response);
         double[][] selected=new double[k][];for(int j=0;j<k;j++)selected[j]=locus.rotated(selection.selected.get(j),1)[0];
         for(int i=0;i<n;i++){double w=Math.sqrt(fit.weights[i]);response[i]=(response[i]/fit.responseScale)*w;for(int j=0;j<base.p;j++)design[i*p+j]=w*base.q[i][j];for(int j=0;j<k;j++)design[i*p+base.p+j]=w*selected[j][i];}
         try(var algebra=SpectralLinearAlgebra.open()) {

@@ -188,7 +188,8 @@ In the tables below, “none” means the option is absent unless supplied. Bool
 | `--cis-hit-p P` | Conditional P threshold | `cis_hit_p` | Inclusive marginal cis threshold in `all` mode. |
 | `--conditional-p P` | `5e-8` | `conditional_p` | Nominal entry/retention P in (0,1]; not a calibrated FDR/FWER. |
 | `--conditional-max-signals N` | `20`; 1..1000 | `conditional_max_signals` | Safety cap; a qualifying additional candidate makes the phenotype incomplete. |
-| `--conditional-backward MODE` | `every-step` | `conditional_backward` | `every-step` checks retained hits after each addition; opt-in `final` refines after forward stopping/cap and rescans after removals. Schedules may select different sets and require separate result paths. Omit the option for legacy default resume. |
+| `--conditional-backward MODE` | `every-step` | `conditional_backward` | `every-step` checks retained hits after each addition; opt-in `final` refines after forward stopping/cap and rescans after removals. Schedules may select different sets and require separate result paths. Corrected v2 conditional checkpoints require fresh paths; omit the option when resuming a matching default run. |
+| `--conditional-cycle-restarts N` | `0`; 0..64 | `conditional_cycle_restarts` | Optional bounded retries after a selection cycle. A proposed solution must pass retained leave-one-out tests and a fresh full-locus stopping scan, including the temporarily withheld variant. Each budget requires separate result paths. |
 | `--conditional-cache-mb N` | `256`; nonnegative | `conditional_cache_mb` | Rotated genotype cache budget per phenotype; zero streams tiles. |
 | `--conditional-traits FILE` | None | `conditional_traits` | Exact requested phenotype IDs, one per line; absent/blank/duplicate IDs fail. |
 | `--skat-o-rho-grid LIST` | `0,0.25,0.5,0.75,1` | `skat_o_rho_grid` | Strictly increasing rho grid beginning at zero and ending at one. |

@@ -112,6 +112,7 @@ final class QPooledPedigreeModel {
         final List<Rotation> rotations=new ArrayList<>();
         final double logR;
         final boolean combinedIdentity;
+        final boolean hasIntercept;
         private final boolean guardedProjection,centerResponse;
         final double[] lowerBounds,upperBounds;
         // Retain original-scale fixed genotype columns so nested trans refits include the cis design.
@@ -135,13 +136,6 @@ final class QPooledPedigreeModel {
                 }
                 levels.add(groups[mask[i]]);
             }
-            boolean intercept=false;
-            if(guardedProjection)for(int j=0;j<local[0].length&&!intercept;j++) {
-                if(local[0][j]==0)continue;
-                boolean constant=true;for(int i=1;i<n;i++)if(local[i][j]!=local[0][j]){constant=false;break;}
-                intercept=constant;
-            }
-            centerResponse=intercept;
             if(n<3)throw new Unestimable("Too few observed samples");
             QRDecomposition qr=new QRDecomposition(local);int rank=qr.getRank();
             if(reference!=null && mode!=Conditioning.ALL_CIS && rank!=reference.p+appended.length)throw new Unestimable("Conditioning genotypes are rank deficient");
@@ -158,6 +152,10 @@ final class QPooledPedigreeModel {
                 qr=new QRDecomposition(reduced);
             }
             p=rank;q=qr.getQArray();double[][] r=qr.getRArray();double log=0;
+            // Detect an intercept in the column space, including full dummy coding.
+            // Equivalent fixed-effect bases must preserve the same response contrasts.
+            hasIntercept=spansIntercept(q,n,p);
+            centerResponse=guardedProjection&&hasIntercept;
             for(int j=0;j<p;j++)log+=Math.log(Math.abs(r[j][j]));logR=log;
             if(reference!=null) {
                 if(!Arrays.equals(mask,reference.mask))throw new IllegalArgumentException("Conditional geometry mask changed");
@@ -535,6 +533,15 @@ final class QPooledPedigreeModel {
         double[] solve(double[] b){int n=l.length;double[] x=b.clone();for(int i=0;i<n;i++){for(int j=0;j<i;j++)x[i]-=l[i][j]*x[j];x[i]/=l[i][i];}for(int i=n-1;i>=0;i--){for(int j=i+1;j<n;j++)x[i]-=l[j][i]*x[j];x[i]/=l[i][i];}return x;}
         double[][] inverse(){int n=l.length;double[][] inverse=new double[n][n];for(int j=0;j<n;j++){double[] b=new double[n];b[j]=1;double[] x=solve(b);for(int i=0;i<n;i++)inverse[i][j]=x[i];}return inverse;}
         double logDeterminant(){return logDeterminant;}
+    }
+    private static boolean spansIntercept(double[][] q,int n,int p) {
+        double[] residual=new double[n];Arrays.fill(residual,1);
+        for(int j=0;j<p;j++) {
+            double coefficient=0;for(int i=0;i<n;i++)coefficient+=q[i][j];
+            for(int i=0;i<n;i++)residual[i]-=q[i][j]*coefficient;
+        }
+        double rounding=Math.ulp(1.0)*((double)n+p);
+        return Math.sqrt(dot(residual,residual))<=rounding/(1-rounding)*Math.sqrt(n);
     }
     private static int find(int[] parent,int i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
     private static double projected(double g,double theta,boolean active,double lower,double upper){if(!active||(theta<=lower+1e-9&&g>0)||(theta>=upper-1e-9&&g<0))return 0;return g;}

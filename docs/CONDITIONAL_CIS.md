@@ -43,15 +43,18 @@ Conditioned nulls now project twice and reject a residual norm at or below
 `gamma_(N+rank) * response_norm`, where `gamma_k = k*eps/(1-k*eps)` and
 `eps = Math.ulp(1.0)`. This is a numerical accuracy check, independent of the
 response units; it adds no expression-SD or variant filter. When the design
-contains an intercept, centering before normalization preserves representable
+spans an intercept (including full dummy coding), centering before normalization preserves representable
 small contrasts in responses with a large offset.
+Joint genotype effects also remove an offset before projection when the base
+covariates span an intercept. Designs without that base intercept preserve
+their origin, including when selected genotypes themselves span a constant.
 
 Such a fit fails explicitly as unestimable. With `--skip-unestimable-traits`,
 the audit retains that reason; it is not a completed zero-signal analysis.
 The guard also applies to fixed cis adjustment and nested conditional trans.
 Conditional cis/trans result identities are now version 2 and conditioned
-null-cache keys version 7, including the response-centering context even when
-redundant intercept aliases leave an identical QR basis. Use fresh conditional result/checkpoint paths and
+null-cache keys version 7, including the response-centering context. Equivalent
+fixed-effect bases use the same centering decision. Use fresh conditional result/checkpoint paths and
 rerun prior conditional analyses that may have reached near-explained designs.
 Unconditioned marginal fits and their version-6 null identities are unchanged.
 
