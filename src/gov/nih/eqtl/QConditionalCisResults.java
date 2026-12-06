@@ -11,7 +11,7 @@ import java.util.*;
 
 /** A completed per-trait conditional cis selection, including traits with no surviving SNPs. */
 final class QConditionalCisResults {
-    private record Trait(String status,int eligible,int signals,String mask,Set<String> ids) {}
+    private record Trait(String status,int eligible,int signals,String mask,String[] covariance,Set<String> ids) {}
     private final Map<String,Trait> traits=new HashMap<>();
 
     static QConditionalCisResults load(QeQTLAnalysisConfig config,String dosageSuffix) throws IOException {
@@ -26,30 +26,36 @@ final class QConditionalCisResults {
             }
         }
         QConditionalCisResults result=new QConditionalCisResults();
+        boolean fixed=config.getConditionalCovariance().equals("fixed-null");
         try (BufferedReader reader=Files.newBufferedReader(audit)) {
             boolean tagged=!dosageSuffix.isEmpty();
-            if (!QPooledConditionalRunner.cisAuditHeader(dosageSuffix).equals(reader.readLine()))
+            if (!QPooledConditionalRunner.cisAuditHeader(dosageSuffix,fixed).equals(reader.readLine()))
                 throw new IOException("Expected a conditional cis audit compatible with this genotype QC in "+audit);
             String line;
             while ((line=reader.readLine())!=null) {
                 String[] v=line.split("\t",-1);
-                if (v.length!=(tagged?13:12) || v[0].isBlank()) throw new IOException("Invalid conditional cis audit row");
+                if (v.length!=(tagged?13:12)+(fixed?8:0) || v[0].isBlank()) throw new IOException("Invalid conditional cis audit row");
+                if(fixed&&!v[tagged?13:12].equals("fixed-null"))throw new IOException("Conditional cis covariance policy differs");
                 if (tagged && !v[12].equals(dosageSuffix.substring(1)))
                     throw new IOException("Conditional cis genotype QC differs for "+v[0]+"; regenerate the cis result and audit");
-                Trait trait=new Trait(v[6],Integer.parseInt(v[4]),Integer.parseInt(v[5]),v[11],new HashSet<>());
+                String[] covariance=fixed?Arrays.copyOfRange(v,v.length-8,v.length):null;
+                Trait trait=new Trait(v[6],Integer.parseInt(v[4]),Integer.parseInt(v[5]),v[11],covariance,new HashSet<>());
                 if (result.traits.putIfAbsent(v[0],trait)!=null) throw new IOException("Duplicate cis audit trait: "+v[0]);
             }
         }
         try (var input=QDelimitedMatrixSource.openReader(csv)) {
             CsvReader reader=new CsvReader(input);
             reader.setTrimWhitespace(false);
-            if (!reader.readRecord() || !Arrays.equals(QPooledConditionalRunner.HEADER.split(","),reader.getValues()))
+            if (!reader.readRecord() || !Arrays.equals(QPooledConditionalRunner.resultHeader(fixed).split(","),reader.getValues()))
                 throw new IOException("Expected conditional cis result header in "+csv);
             while (reader.readRecord()) {
                 String[] v=reader.getValues();
-                if (v.length!=22) throw new IOException("Invalid conditional cis result row");
+                if (v.length!=(fixed?30:22)) throw new IOException("Invalid conditional cis result row");
+                if(fixed&&!v[22].equals("fixed-null"))throw new IOException("Conditional cis result covariance policy differs");
                 Trait trait=result.traits.get(v[1]);
-                if (trait==null || !v[8].equals("conditional-pedigree-block-score") || !v[9].equals(trait.status)
+                if (fixed && trait!=null && !Arrays.equals(trait.covariance,0,trait.covariance.length,v,22,v.length))
+                    throw new IOException("Conditional cis covariance evidence differs from audit for "+v[1]);
+                if (trait==null || !v[8].equals(fixed?"conditional-fixed-null-pedigree-block-score":"conditional-pedigree-block-score") || !v[9].equals(trait.status)
                     || !v[21].equals(trait.mask) || !trait.ids.add(v[0]))
                     throw new IOException("Inconsistent or duplicate conditional cis result for "+v[1]+": "+v[0]);
             }

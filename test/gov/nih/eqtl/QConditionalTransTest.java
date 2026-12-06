@@ -52,6 +52,44 @@ class QConditionalTransTest {
         return config;
     }
     private static String[] fields(String row) { return row.replace("\"","").split(",",-1); }
+    @Test void fixedNullCovariancePrecedesCisAndImportedResultsMatch(@TempDir Path root)throws Exception {
+        var config=fixture(root);config.set("conditional_covariance","fixed-null");config.set("conditional_p","0.05");
+        config.set("mixed_null_cache_dir",root.resolve("shared-fixed-nulls").toString());
+        config.set("conditional_trans","false");config.set("conditional_cis","true");output(config,root,"fixed-cis.csv");run(config);
+        config.set("conditional_trans","true");config.set("conditional_cis","false");output(config,root,"fixed-demand.csv");run(config);
+        config.set("conditional_cis_results",root.resolve("fixed-cis.csv").toString());output(config,root,"fixed-imported.csv");run(config);
+        assertArrayEquals(Files.readAllBytes(root.resolve("fixed-demand.csv")),Files.readAllBytes(root.resolve("fixed-imported.csv")));
+        var rows=results(root,"fixed-imported.csv");assertFalse(rows.isEmpty());
+        for(String[] row:rows){assertEquals("conditional-trans-fixed-null-pedigree-block-score",row[8]);assertEquals("fixed-null",row[22]);assertEquals("7",row[23]);assertEquals("true",row[27]);assertEquals("1",row[28]);assertEquals("0",row[29]);}
+        config.set("conditional_covariance","refit");output(config,root,"wrong-policy.csv");assertThrows(IOException.class,()->run(config));
+        config.set("conditional_covariance","fixed-null");config.set("conditional_cis_results",null);config.set("cis_conditioning","all");output(config,root,"fixed-all.csv");run(config);
+        for(String[] row:results(root,"fixed-all.csv")){assertEquals("7",row[23]);assertEquals("true",row[27]);}
+    }
+    @Test void importedFixedCisRejectsMismatchedCovarianceEvidence(@TempDir Path root)throws Exception {
+        var config=fixture(root);
+        config.set("conditional_covariance","fixed-null");
+        config.set("conditional_p","0.05");
+        config.set("conditional_trans","false");
+        config.set("conditional_cis","true");
+        output(config,root,"cis.csv");
+        run(config);
+
+        Path audit=root.resolve("cis.csv.conditional.tsv");
+        var lines=Files.readAllLines(audit);
+        String[] evidence=lines.get(1).split("\\t",-1);
+        assertTrue(Integer.parseInt(evidence[5])>0,"The imported trait needs a signal row");
+        evidence[evidence.length-6]="-123456.75";
+        lines.set(1,String.join("\t",evidence));
+        Files.write(audit,lines);
+        config.set("conditional_trans","true");
+        config.set("conditional_cis","false");
+        config.set("conditional_cis_results",root.resolve("cis.csv").toString());
+        config.set("validate_only","true");
+        output(config,root,"trans.csv");
+        IOException failure=assertThrows(IOException.class,()->run(config));
+        assertTrue(failure.getMessage().contains("covariance evidence"));
+        assertFalse(Files.exists(root.resolve("trans.csv")));
+    }
     private static List<String[]> results(Path root,String name)throws IOException {
         return Files.readAllLines(root.resolve(name)).stream().skip(1).map(QConditionalTransTest::fields).toList();
     }

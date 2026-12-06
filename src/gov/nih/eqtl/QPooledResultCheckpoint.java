@@ -82,6 +82,20 @@ final class QPooledResultCheckpoint implements AutoCloseable {
         if(!MessageDigest.isEqual(expected,digest(block,parts.openPart(block))))throw new IOException("Pooled checkpoint part checksum mismatch: "+block);
         return true;
     }
+    /** Compare replayed text with an authenticated part without loading a second long selection trace. */
+    boolean matchesCommittedText(int block,String expected)throws IOException {
+        if(!isComplete(block))throw new IOException("Cannot compare uncommitted pooled trait "+block);
+        try(Reader reader=new InputStreamReader(parts.openPart(block),StandardCharsets.UTF_8)) {
+            char[] chunk=new char[8192];
+            int offset=0,read;
+            while((read=reader.read(chunk))!=-1) {
+                if(read>expected.length()-offset)return false;
+                for(int i=0;i<read;i++)if(chunk[i]!=expected.charAt(offset+i))return false;
+                offset+=read;
+            }
+            return offset==expected.length();
+        }
+    }
     void writeBlock(int block,QAnalysisCheckpoint.BlockWriter action)throws Exception {
         if(isComplete(block))throw new IOException("Refuse to overwrite committed pooled trait "+block);
         retainUncommitted(part(block));retainUncommitted(parts.directory().resolve(String.format("block-%08d.partial",block)));

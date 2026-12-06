@@ -78,6 +78,7 @@ public final class QeQTLCommandLine {
         VALUE_OPTIONS.put("--conditional-max-signals", "conditional_max_signals");
         VALUE_OPTIONS.put("--conditional-backward", "conditional_backward");
         VALUE_OPTIONS.put("--conditional-cycle-restarts", "conditional_cycle_restarts");
+        VALUE_OPTIONS.put("--conditional-covariance", "conditional_covariance");
         VALUE_OPTIONS.put("--conditional-cycle-search-states", "conditional_cycle_search_states");
         VALUE_OPTIONS.put("--conditional-cache-mb", "conditional_cache_mb");
         VALUE_OPTIONS.put("--conditional-traits", "conditional_traits");
@@ -349,6 +350,7 @@ public final class QeQTLCommandLine {
               --conditional-max-signals N       Safety cap, reported incomplete when reached (default: 20)
               --conditional-backward MODE       every-step (default) or final backward refinement
               --conditional-cycle-restarts N    Bounded full-locus-verified cycle retries (0..64; default 0)
+              --conditional-covariance MODE     refit (default) or fixed-null covariance during selection
               --conditional-cycle-search-states N  Alternative conditioning sets after a cycle (0..1024; default 0)
               --conditional-cache-mb N          Per-trait rotated genotype cache budget (default: 256)
               --conditional-traits FILE         Exact trait IDs to analyze, one per line

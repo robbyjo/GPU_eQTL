@@ -22,6 +22,8 @@ final class QPooledPedigreeModel {
     private final int maxIterations;
     private int[] cachedMask;
     private Geometry cachedGeometry;
+    private int[] fixedNullCachedMask;
+    private Geometry fixedNullCachedGeometry;
     private int geometryBuilds;
     private int fitExecutions;
     private String[] cacheSampleIds;
@@ -72,6 +74,13 @@ final class QPooledPedigreeModel {
         }
         return cachedGeometry;
     }
+    Geometry fixedNullGeometry(int[] mask) {
+        if(!Arrays.equals(mask,fixedNullCachedMask)) {
+            fixedNullCachedGeometry=new Geometry(mask,new double[0][],null,Conditioning.FIXED_NULL_BASE);
+            fixedNullCachedMask=mask.clone();geometryBuilds++;
+        }
+        return fixedNullCachedGeometry;
+    }
     private record Rotation(int[] rows,double[] vectors) { }
     private record PedigreeBlock(int[] samples,double[] covariance) { }
     private double relationship(int a,int b){relationshipEvaluations++;return pedigree.relationship(individuals[a],individuals[b]);}
@@ -100,7 +109,12 @@ final class QPooledPedigreeModel {
         }
         return List.copyOf(result);
     }
-    private enum Conditioning { SELECTED, FIXED_CIS, ALL_CIS }
+    private enum Conditioning {
+        SELECTED, FIXED_CIS, ALL_CIS, FIXED_NULL_BASE, SELECTED_FIXED, FIXED_CIS_FIXED, ALL_CIS_FIXED;
+        boolean aliases(){return this==ALL_CIS||this==ALL_CIS_FIXED;}
+        boolean retainCis(){return this==FIXED_CIS||this==FIXED_CIS_FIXED;}
+        boolean fixedMean(){return this==SELECTED_FIXED||this==FIXED_CIS_FIXED||this==ALL_CIS_FIXED;}
+    }
     final class Geometry {
         final int[] mask;
         final int n,p;
@@ -114,6 +128,7 @@ final class QPooledPedigreeModel {
         final boolean combinedIdentity;
         final boolean hasIntercept;
         private final boolean guardedProjection,centerResponse;
+        private final boolean fixedMean,fixedNullBase;
         final double[] lowerBounds,upperBounds;
         // Retain original-scale fixed genotype columns so nested trans refits include the cis design.
         private final double[][] fixedCis;
@@ -123,7 +138,9 @@ final class QPooledPedigreeModel {
             double[][] condition=new double[prior+appended.length][];
             if (prior>0) System.arraycopy(reference.fixedCis,0,condition,0,prior);
             System.arraycopy(appended,0,condition,prior,appended.length);
-            guardedProjection=condition.length>0;
+            guardedProjection=condition.length>0||mode==Conditioning.FIXED_NULL_BASE;
+            fixedMean=mode.fixedMean();
+            fixedNullBase=mode==Conditioning.FIXED_NULL_BASE;
             this.mask=mask.clone();n=mask.length;
             Set<Integer> unique=new HashSet<>();double[][] local=new double[n][];
             TreeSet<String> levels=new TreeSet<>();
@@ -138,12 +155,12 @@ final class QPooledPedigreeModel {
             }
             if(n<3)throw new Unestimable("Too few observed samples");
             QRDecomposition qr=new QRDecomposition(local);int rank=qr.getRank();
-            if(reference!=null && mode!=Conditioning.ALL_CIS && rank!=reference.p+appended.length)throw new Unestimable("Conditioning genotypes are rank deficient");
-            if (mode==Conditioning.ALL_CIS) {
+            if(reference!=null && !mode.aliases() && rank!=reference.p+appended.length)throw new Unestimable("Conditioning genotypes are rank deficient");
+            if (mode.aliases()) {
                 int original=design[mask[0]].length;
                 fixedCis=Arrays.stream(qr.getPivot(),0,rank).filter(j->j>=original)
                     .mapToObj(j->condition[j-original]).toArray(double[][]::new);
-            } else fixedCis=mode==Conditioning.FIXED_CIS?condition:new double[0][];
+            } else fixedCis=mode.retainCis()?condition:new double[0][];
             if(n<=rank+1)throw new Unestimable("No positive association residual DF");
             // Preserve the exact column space if a mask loses a nuisance-factor level.
             if(rank<local[0].length) {
@@ -206,11 +223,43 @@ final class QPooledPedigreeModel {
             }
             for(int j=0;j<p;j++){double[] column=new double[n];for(int i=0;i<n;i++)column[i]=q[i][j];column=rotate(column);for(int i=0;i<n;i++)q[i][j]=column[i];}
             qFlat=new double[Math.multiplyExact(n,p)];for(int i=0;i<n;i++)System.arraycopy(q[i],0,qFlat,i*p,p);
-            requireIdentifiableCovariance();
+            if(!fixedMean)requireIdentifiableCovariance();
         }
         Geometry conditioned(double[][] selected) { return new Geometry(mask,selected,this,Conditioning.SELECTED); }
+        Geometry conditionedFixedCovariance(double[][] selected) { return new Geometry(mask,selected,this,Conditioning.SELECTED_FIXED); }
         Geometry conditionedOnCis(double[][] hits,boolean allowAliases) {
             return hits.length==0?this:new Geometry(mask,hits,this,allowAliases?Conditioning.ALL_CIS:Conditioning.FIXED_CIS);
+        }
+        Geometry conditionedOnCisFixedCovariance(double[][] hits,boolean allowAliases) {
+            return hits.length==0?this:new Geometry(mask,hits,this,allowAliases?Conditioning.ALL_CIS_FIXED:Conditioning.FIXED_CIS_FIXED);
+        }
+        /** GLS mean fit under the original null covariance, without covariance optimization or rescaling. */
+        Fit fitFixedCovariance(Fit baseline) {
+            if(!baseline.geometry.fixedNullBase)throw new IllegalArgumentException("Fixed covariance requires the original covariate-only null geometry");
+            if(!Arrays.equals(mask,baseline.geometry.mask)||eigen!=baseline.geometry.eigen||residual!=baseline.geometry.residual||!names.equals(baseline.geometry.names))
+                throw new IllegalArgumentException("Fixed covariance belongs to a different base geometry");
+            if(!Double.isFinite(baseline.maximumScore)||baseline.maximumScore<0||baseline.maximumScore>SCORE_TOLERANCE)
+                throw new IllegalArgumentException("Fixed covariance requires a converged original null fit");
+            if(!Double.isFinite(baseline.responseScale)||baseline.responseScale<=0)throw new IllegalArgumentException("Invalid fixed covariance response scale");
+            try(var algebra=SpectralLinearAlgebra.open()) {
+                if(!engine.equals(algebra.identity()))throw new IllegalStateException("Pooled fixed-covariance engine changed");
+                double[] weights=baseline.weights.clone(),response=new double[n],design=new double[Math.multiplyExact(n,p)];double logdet=0;
+                for(int i=0;i<n;i++) {
+                    double root=Math.sqrt(weights[i]);response[i]=baseline.py[i]/root;logdet-=Math.log(weights[i]);
+                    for(int j=0;j<p;j++)design[i*p+j]=root*q[i][j];
+                }
+                var projection=algebra.projectResidual(design,response,n,p);double[] upper=projection.upper(),inverseR=new double[p*p];double logInformation=0;
+                for(int j=0;j<p;j++)logInformation+=2*Math.log(Math.abs(upper[j*p+j]));
+                for(int col=0;col<p;col++)for(int row=p-1;row>=0;row--) {
+                    double value=row==col?1:0;for(int j=row+1;j<p;j++)value-=upper[row*p+j]*inverseR[j*p+col];inverseR[row*p+col]=value/upper[row*p+row];
+                }
+                double[] flat=algebra.multiply(inverseR,false,inverseR,true,p,p,p),py=new double[n];double[][] inverse=new double[p][p];double quadratic=0;
+                for(int j=0;j<p;j++)System.arraycopy(flat,j*p,inverse[j],0,p);
+                for(int i=0;i<n;i++){double value=projection.residual()[i];py[i]=Math.sqrt(weights[i])*value;quadratic+=value*value;}
+                double logLik=-.5*((n-p)*Math.log(2*Math.PI)+logdet+logInformation+2*logR+quadratic)-(n-p)*Math.log(baseline.responseScale);
+                if(!Double.isFinite(logLik))throw new ArithmeticException("Nonfinite fixed-covariance likelihood");
+                return new Fit(this,baseline.variance.clone(),weights,py,inverse,baseline.responseScale,logLik,Double.NaN,0,false,projection.orthonormalColumns());
+            }
         }
         private void requireIdentifiableCovariance() {
             int count=names.size();double[][][] projected=new double[count][p][p];double[][] gram=new double[count][count];double[] rawNorm=new double[count];
@@ -268,6 +317,7 @@ final class QPooledPedigreeModel {
             return result;
         }
         String nullCacheKey(String trait,double[] response)throws IOException {
+            if(fixedMean)throw new IllegalStateException("Fixed-covariance mean fits cannot enter the REML null cache");
             try {
                 MessageDigest digest=MessageDigest.getInstance("SHA-256");
                 try(DataOutputStream out=new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(),digest))) {
@@ -286,6 +336,7 @@ final class QPooledPedigreeModel {
             }catch(NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
         }
         Fit fit(double[] response) {
+            if(fixedMean)throw new IllegalStateException("Fixed-covariance mean geometry requires its original null fit");
             fitExecutions++;
             try(var algebra=SpectralLinearAlgebra.open()) {
                 if(!engine.equals(algebra.identity()))throw new IllegalStateException("Pooled fitter engine changed");
@@ -466,12 +517,23 @@ final class QPooledPedigreeModel {
         final boolean reused;
         Fit(Geometry geometry,double[] variance,double[] weights,double[] py,double[][] inverse,double responseScale,double logLik,double maximumScore,int iterations){this(geometry,variance,weights,py,inverse,responseScale,logLik,maximumScore,iterations,false);}
         Fit(Geometry geometry,double[] variance,double[] weights,double[] py,double[][] inverse,double responseScale,double logLik,double maximumScore,int iterations,boolean reused){
+            this(geometry,variance,weights,py,inverse,responseScale,logLik,maximumScore,iterations,reused,null);
+        }
+        private Fit(Geometry geometry,double[] variance,double[] weights,double[] py,double[][] inverse,double responseScale,double logLik,double maximumScore,int iterations,boolean reused,double[] preparedScoreBasis){
             this.geometry=geometry;this.variance=variance;this.weights=weights;this.py=py;this.inverse=inverse;this.responseScale=responseScale;this.logLik=logLik;this.maximumScore=maximumScore;this.iterations=iterations;this.reused=reused;
-            int n=geometry.n,p=geometry.p;sqrtWeights=new double[n];double[] design=new double[Math.multiplyExact(n,p)];
-            for(int i=0;i<n;i++){sqrtWeights[i]=Math.sqrt(weights[i]);for(int a=0;a<p;a++)design[i*p+a]=sqrtWeights[i]*geometry.q[i][a];}
-            // Reconstruct from the immutable null. The
-            // fitted model and serialized state do not change with this score basis.
-            try(var algebra=SpectralLinearAlgebra.open()){scoreBasis=algebra.projectResidual(design,new double[n],n,p).orthonormalColumns();}
+            int n=geometry.n,p=geometry.p;
+            sqrtWeights=new double[n];
+            for(int i=0;i<n;i++)sqrtWeights[i]=Math.sqrt(weights[i]);
+            if(preparedScoreBasis!=null) {
+                scoreBasis=preparedScoreBasis;
+            } else {
+                // Reconstruct the weighted score basis from the immutable REML null.
+                double[] design=new double[Math.multiplyExact(n,p)];
+                for(int i=0;i<n;i++)for(int a=0;a<p;a++)design[i*p+a]=sqrtWeights[i]*geometry.q[i][a];
+                try(var algebra=SpectralLinearAlgebra.open()) {
+                    scoreBasis=algebra.projectResidual(design,new double[n],n,p).orthonormalColumns();
+                }
+            }
         }
         /** Rows in rotated, whitened sample coordinates. Their Gram matrix is G' P G. */
         double[][] skatResiduals(double[][] centered, gov.nih.eqtl.settest.QSetMatrixOperations products) {
