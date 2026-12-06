@@ -2496,3 +2496,8 @@ Ran .\mvnw.cmd -B -ntp clean package with Eclipse Adoptium 21.0.4, target Java 1
 
 - A redundant explicit intercept can leave an identical QR basis while changing whether normalization centers the response. Added the centering flag to conditioned cache keys; unconditioned v6 key bytes and all fit/scoring methods are unchanged. The deterministic implicit-versus-explicit-intercept cache regression failed against the previous key and passes with this addition. Full wrapper package ran371 tests:366passes,five optional skips,zero failures/errors; actual SurefireJava21.0.4,target17, with Windows RTX2080 CPU/OpenBLAS/Java, CUDA and OpenCL reference paths. No active analysis version pin or checkpoint is changed by this public-source update.
 - Timestamp clarification: the earlier02:24 history heading was a prepared entry time. Candidate3 source freezing occurred at02:21:21Z, as retained in its machine-readable receipt and Git commit; those execution records are authoritative.
+
+
+## 2026-12-06T03:36:15.2669569+00:00 - Remove regenerated conditional recovery build output
+
+- Removed only the verified unused target build directory (2718 files, 171131568 logical bytes) after preserving and hashing the exact tested packages, public source archives and complete 371-test reports. PR source commit f4c9670bab4a9fc25f34a9600975f27f928f6122 was verified reachable remotely; no source edits or active Java process used the directory. Retained all scientific evidence, earlier negative controls, dependencies and active analysis version pins. Disk free-space measurements are retained separately from logical removed bytes in the recovery receipt.
