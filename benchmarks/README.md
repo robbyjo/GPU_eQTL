@@ -37,11 +37,11 @@ Build the application JAR, then run from the repository root on a POSIX shell:
 
 ```sh
 mkdir -p /tmp/pooled-rotation-classes
-javac --release 17 -cp target/gpu-eqtl-1.9.4.3-all.jar \
+javac --release 17 -cp target/gpu-eqtl-1.9.4.4-all.jar \
   -d /tmp/pooled-rotation-classes \
   benchmarks/gov/nih/eqtl/PooledRotationBenchmark.java
 java -Xmx4g -Deqtl.cpu.blas=openblas -Deqtl.cpu.threads=4 \
-  -cp /tmp/pooled-rotation-classes:target/gpu-eqtl-1.9.4.3-all.jar \
+  -cp /tmp/pooled-rotation-classes:target/gpu-eqtl-1.9.4.4-all.jar \
   gov.nih.eqtl.PooledRotationBenchmark 4096 5
 ```
 
