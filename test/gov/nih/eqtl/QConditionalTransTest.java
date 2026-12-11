@@ -109,6 +109,53 @@ class QConditionalTransTest {
         assertTrue(audit.get(3).endsWith("\tunique\t0\t0\t"));
         assertEquals("",rows.stream().filter(r->r[1].equals("trans-only.1")).findFirst().orElseThrow()[12]);
     }
+    @Test void threadedFixedCisPreservesTheFullTransResultAndAudit(@TempDir Path root)throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Runtime.getRuntime().availableProcessors() >= 2);
+        var config=fixture(root);
+        var genotypes=root.resolve("g.csv");
+        var template=Files.readAllLines(genotypes).get(4);
+        var extra=new StringBuilder();
+        for (int i=0;i<48;i++) {
+            extra.append("3:").append(1000+i).append(":A:G").append(template.substring(template.indexOf(','))).append('\n');
+        }
+        Files.writeString(genotypes,extra,StandardOpenOption.APPEND);
+        config.set("genotype_block_rows","32");
+        config.set("conditional_covariance","fixed-null");
+        config.set("conditional_backward","final");
+        config.setNumThreads(1);
+        config.set("conditional_trans","false");
+        config.set("conditional_cis","true");
+        output(config,root,"unique-cis.csv");
+        run(config);
+        config.set("conditional_trans","true");
+        config.set("conditional_cis","false");
+        config.set("cis_conditioning","unique");
+        config.set("conditional_cis_results",root.resolve("unique-cis.csv").toString());
+        output(config,root,"serial-trans.csv");
+        run(config);
+        Path serial=Path.of(config.getOutputFilename());
+        byte[] result=Files.readAllBytes(serial), audit=Files.readAllBytes(Path.of(serial+".conditional.tsv"));
+        assertTrue(Files.readAllLines(serial).size()>1);
+        config.setNumThreads(4);
+        Path threaded=root.resolve("threaded.csv");
+        config.set("output_file",threaded.toString());
+        run(config);
+        assertArrayEquals(result,Files.readAllBytes(threaded));
+        assertArrayEquals(audit,Files.readAllBytes(Path.of(threaded+".conditional.tsv")));
+    }
+    @Test void rowWorkerFailurePropagatesAndLaterTilesComplete() {
+        try (var workers=QConditionalRowWorkers.open(4,null)) {
+            assertEquals(1,workers.workersFor(7));
+            assertEquals(Math.min(4,Runtime.getRuntime().availableProcessors()),workers.workersFor(64));
+            var failure=assertThrows(ArithmeticException.class, () -> workers.forEach(64, row -> {
+                if (row==20) throw new ArithmeticException("invalid row");
+            }));
+            assertEquals("invalid row",failure.getMessage());
+            var counts=new java.util.concurrent.atomic.AtomicIntegerArray(73);
+            workers.forEach(counts.length(),row -> counts.incrementAndGet(row));
+            for (int row=0;row<counts.length();row++) assertEquals(1,counts.get(row));
+        }
+    }
     private void assertExplicitDesign(Path root,List<String[]> rows,boolean all)throws Exception {
         var d=QPooledPedigreeModelTest.data();
         List<String> lines=Files.readAllLines(root.resolve("g.csv"));

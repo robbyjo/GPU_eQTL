@@ -46,6 +46,7 @@ final class QPooledConditionalRunner {
     interface Locus {
         int size();
         default int blockRows(){return 256;}
+        default QConditionalRowWorkers workers(){return QConditionalRowWorkers.SERIAL;}
         String id(int row);
         double[] raw(int row)throws Exception;
         default double[][] raw(int[] indices)throws Exception {
@@ -85,7 +86,9 @@ final class QPooledConditionalRunner {
             QPooledResultCheckpoint audits=QPooledResultCheckpoint.open(checkpoint.resolve("audit"),"conditional-audit-v1;"+signature,count,config.getResume(),checkpoint.resolveSibling(checkpoint.getFileName()+".uncommitted").resolve("audit"));
             QRawMatrixCache raw=genotypes instanceof QRawMatrixCache existing ? existing :
                 QRawMatrixCache.openOrBuild(cache.resolve("aligned-raw"),QRawMatrixCache.signature(genotypes,genotypeColumns),genotypes,genotypeColumns,block,config.getRebuildCache());
-            GpuContextPool pool=new GpuContextPool(contexts);var reader=traits.open(traitColumns)) {
+            GpuContextPool pool=new GpuContextPool(contexts);
+            QConditionalRowWorkers workers=QConditionalRowWorkers.open(config.getNumThreads(),contexts);
+            var reader=traits.open(traitColumns)) {
             QPooledScoreRunner.compile(pool);
             String[] ids=raw.indexedRowIds();for(String id:ids)requireDelimited(id);
             var cis=new QPooledScoreRunner.CisIndex(Path.of(config.getTraitPositionsFilename()),ids,Long.parseLong(config.get("mixed_cis_window")));
@@ -124,7 +127,7 @@ final class QPooledConditionalRunner {
                         List<String> fixed=new ArrayList<>();
                         if (trans) {
                             Locus local=new CachedLocus(raw,cisRows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,
-                                prior==null?config.getConditionalCacheBytes():0);
+                                prior==null?config.getConditionalCacheBytes():0,workers);
                             int[] hits=cisHits(config,prior,trait,maskHash,cisRows,ids,geometry,y,local,pool,nulls,covarianceFit);
                             for (int hit:hits) fixed.add(local.id(hit));
                             fixedAudit=cisMode+"\t"+hits.length+"\tNA\t"+String.join(";",fixed);
@@ -133,7 +136,7 @@ final class QPooledConditionalRunner {
                             fixedAudit=cisMode+"\t"+hits.length+"\t"+(geometry.p-originalRank)+"\t"+String.join(";",fixed);
                         }
                         int sampleCount=geometry.n;
-                        Locus locus=new CachedLocus(raw,rows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,config.getConditionalCacheBytes());
+                        Locus locus=new CachedLocus(raw,rows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,config.getConditionalCacheBytes(),workers);
                         Selection selection=select(config,trait,geometry,y,locus,pool,nulls,covarianceFit);
                         double[][] joint=jointEffects(geometry,y,locus,selection);
                         rowsToWrite=(w,covariance)->{
@@ -210,13 +213,24 @@ final class QPooledConditionalRunner {
         return select(trait,base,y,locus,Math.log10(config.getConditionalP()),config.getConditionalMaxSignals(),
             pool,nulls,config.getRebuildCache(),backward,config.getConditionalCycleRestarts(),config.getConditionalCycleSearchStates(),covarianceFit);
     }
+    private static java.util.function.IntFunction<QPooledPedigreeModel.Association> scoreRows(Locus locus,
+            double[][] genotypes, double[][] products, QPooledPedigreeModel.Fit fit,
+            java.util.function.IntPredicate eligible) {
+        java.util.function.IntFunction<QPooledPedigreeModel.Association> score =
+                row -> eligible.test(row) ? fit.score(genotypes[row], products[row]) : null;
+        if (locus.workers() == QConditionalRowWorkers.SERIAL) return score;
+        var scores = new QPooledPedigreeModel.Association[genotypes.length];
+        locus.workers().forEach(scores.length, row -> scores[row] = score.apply(row));
+        return row -> scores[row];
+    }
     private static int[] marginalHits(Locus locus,QPooledPedigreeModel.Fit fit,GpuContextPool pool,double cutoff)throws Exception {
         var hits=java.util.stream.IntStream.builder();
         for (int first=0;first<locus.size();first+=locus.blockRows()) {
             double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));
             double[][] products=QPooledScoreRunner.products(g,fit,pool);
+            var scores=scoreRows(locus,g,products,fit,j -> true);
             for (int j=0;j<g.length;j++) {
-                var a=fit.score(g[j],products[j]);
+                var a=scores.apply(j);
                 if (a.status().equals("ok") && a.log10P()<=cutoff) hits.add(first+j);
             }
         }
@@ -332,8 +346,10 @@ final class QPooledConditionalRunner {
             PriorityQueue<Branch> alternatives=new PriorityQueue<>(513,ranked.reversed());double remaining=0;boolean exhausted=true;
             for(int first=0;first<locus.size();first+=locus.blockRows()) {
                 double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));double[][] products=QPooledScoreRunner.products(g,joint,pool);
+                int offset=first;
+                var scores=scoreRows(locus,g,products,joint,j -> !selected.contains(offset+j));
                 for(int j=0;j<g.length;j++) {
-                    int index=first+j;if(selected.contains(index))continue;var a=joint.score(g[j],products[j]);
+                    int index=first+j;var a=scores.apply(j);if(a==null)continue;
                     if(!a.status().equals("ok"))continue;
                     if(!Double.isFinite(a.log10P()))throw new ArithmeticException("Nonfinite conditional state-search association");
                     exhausted=false;
@@ -497,8 +513,10 @@ final class QPooledConditionalRunner {
         Hit best=null;
         for(int first=0;first<locus.size();first+=locus.blockRows()) {
             double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));double[][] products=QPooledScoreRunner.products(g,fit,pool);
+            int offset=first;
+            var scores=scoreRows(locus,g,products,fit,j -> !selected.contains(offset+j) && !excluded.contains(offset+j));
             for(int j=0;j<g.length;j++) {
-                int index=first+j;if(selected.contains(index)||excluded.contains(index))continue;var a=fit.score(g[j],products[j]);if(!a.status().equals("ok"))continue;
+                int index=first+j;var a=scores.apply(j);if(a==null||!a.status().equals("ok"))continue;
                 if(best==null||a.log10P()<best.association.log10P()||(a.log10P()==best.association.log10P()&&locus.id(index).compareTo(locus.id(best.row))<0))best=new Hit(index,a,fit);
             }
         }
@@ -530,8 +548,9 @@ final class QPooledConditionalRunner {
     }
     private static final class CachedLocus implements Locus {
         final QRawMatrixCache source;final int[] rows,mask;final String[] ids;final QPooledPedigreeModel.Geometry geometry;final QMissingValuePolicy policy;
-        final double[][] cached;final int block;
-        CachedLocus(QRawMatrixCache source,int[] rows,String[] allIds,int[] mask,QPooledPedigreeModel.Geometry geometry,QMissingValuePolicy policy,int block,long budget)throws Exception {
+        final double[][] cached;final int block;final QConditionalRowWorkers workers;
+        CachedLocus(QRawMatrixCache source,int[] rows,String[] allIds,int[] mask,QPooledPedigreeModel.Geometry geometry,QMissingValuePolicy policy,int block,long budget,QConditionalRowWorkers workers)throws Exception {
+            this.workers=workers;
             this.source=source;this.rows=rows;this.mask=mask;this.geometry=geometry;this.policy=policy;this.block=block;ids=allIds;
             long bytes=Math.multiplyExact(Math.multiplyExact((long)rows.length,mask.length),8);
             cached=bytes<=Math.min(budget,Runtime.getRuntime().maxMemory()/4)?new double[rows.length][]:null;
@@ -539,6 +558,7 @@ final class QPooledConditionalRunner {
         }
         public int size(){return rows.length;}public String id(int i){return ids[rows[i]];}
         public int blockRows(){return block;}
+        public QConditionalRowWorkers workers(){return workers;}
         public double[] raw(int i)throws Exception{return prepare(source.readRows(new int[]{rows[i]},mask).values()[0],policy);}
         public double[][] raw(int[] indices)throws Exception {
             int[] selected=Arrays.stream(indices).map(j->rows[j]).toArray();
@@ -549,7 +569,8 @@ final class QPooledConditionalRunner {
         public double[][] rotated(int first,int count)throws Exception{return cached==null?load(first,count):Arrays.copyOfRange(cached,first,first+count);}
         private double[][] load(int first,int count)throws Exception {
             double[][] values=source.readRows(Arrays.copyOfRange(rows,first,first+count),mask).values();
-            for(int j=0;j<values.length;j++)values[j]=prepare(values[j],policy);return geometry.rotateRows(values);
+            workers.forEach(values.length, j -> values[j]=prepare(values[j],policy));
+            return geometry.rotateRows(values,workers);
         }
     }
     private static double[] prepare(double[] original,QMissingValuePolicy policy) {
