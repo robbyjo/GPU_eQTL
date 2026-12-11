@@ -53,6 +53,11 @@ input parsing, geometry creation, REML, association products, checkpointing and
 cache I/O, and does not predict whole-cohort runtime. Mixed large/small blocks,
 missing masks and the native/portable paths have separate vector-reference tests.
 
+To compare one worker with four on the current predictor-first implementation,
+append a third argument, for example `PooledRotationBenchmark 1024 7 4`.
+This mode checks equal output digests and alternates the order of serial and
+threaded runs. Omit the third argument to run the historical traversal comparison.
+
 # Checkpoint assembly
 
 The checkpoint benchmark times final assembly with loose or packed synthetic
@@ -70,3 +75,16 @@ java -Xmx256m -cp /tmp/assembly-classes gov.nih.eqtl.CheckpointAssemblyBenchmark
 
 Use `false` for loose parts. Use a fresh directory per invocation and compile
 the same harness against each revision when comparing assembly times.
+
+# Complete conditional trans CPU timing
+
+Run `python benchmarks/conditional-trans-row-workers.py --jar target/gpu-eqtl-1.9.4.4-all.jar`
+from the repository root. The harness generates synthetic genotypes and phenotypes
+from the public design fixture and imports the unique signals from a preceding
+fixed-null cis fit. It warms each worker setting, alternates full CLI invocations,
+uses a fresh null cache and output path per fit, and reports the individual wall times.
+The JVM must report a parallel-capable full genotype tile for the threaded trans
+runs. The reported limit is a cap. Smaller tiles can use fewer workers, and
+the benchmark does not sample simultaneous thread occupancy.
+The selected variants and full audit must match byte for byte on every run.
+Use `--copies 8 --rows 3072 --pairs 4` for a smaller dataset.

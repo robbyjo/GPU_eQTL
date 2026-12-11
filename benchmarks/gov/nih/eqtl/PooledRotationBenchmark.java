@@ -55,6 +55,10 @@ public final class PooledRotationBenchmark {
             double[][] input = new double[rows][n];
             for (int a = 0; a < rows; a++) for (int i = 0; i < n; i++)
                 input[a][i] = ((a*17L+i*31L+seed)%101)/50.0 - 1;
+            if (args.length == 3) {
+                compareRowWorkers(geometry, input, repeats, Integer.parseInt(args[2]));
+                return;
+            }
             String engine = model.engine();
             double[][] expected = legacy(engine, blocks, input), actual = geometry.rotateRows(input);
             for (int a = 0; a < rows; a++) if (!Arrays.equals(expected[a], actual[a])) throw new AssertionError("Rotation bytes differ at row " + a);
@@ -86,6 +90,33 @@ public final class PooledRotationBenchmark {
                 median(oldTimes), median(newTimes), median(oldTimes)/median(newTimes));
         } finally {
             Files.deleteIfExists(pedigree);
+        }
+    }
+
+    private static void compareRowWorkers(QPooledPedigreeModel.Geometry geometry, double[][] input,
+            int repeats, int requested) throws Exception {
+        if (requested < 2) throw new IllegalArgumentException("Expected at least two row workers");
+        try (var workers = QConditionalRowWorkers.open(requested, null)) {
+            int effective = workers.workersFor(input.length);
+            if (effective < 2)
+                throw new IllegalArgumentException("Threaded timing requires at least two workers for this tile");
+            String serialHash = hash(geometry.rotateRows(input));
+            String parallelHash = hash(geometry.rotateRows(input, workers));
+            if (!serialHash.equals(parallelHash)) throw new AssertionError("Threaded rotation differs");
+            Run serial = () -> geometry.rotateRows(input);
+            Run parallel = () -> geometry.rotateRows(input, workers);
+            for (int i = 0; i < 3; i++) { time(serial); time(parallel); }
+            double[] one = new double[repeats], several = new double[repeats];
+            for (int i = 0; i < repeats; i++) {
+                if (i % 2 == 0) { one[i] = time(serial); several[i] = time(parallel); }
+                else { several[i] = time(parallel); one[i] = time(serial); }
+            }
+            System.out.printf(Locale.ROOT,
+                "{\"scope\":\"synthetic small-family rotation\",\"requested_threads\":%d,\"effective_threads\":%d,\"available_processors\":%d,"
+                + "\"rows\":%d,\"samples\":%d,\"serial_seconds\":%s,\"parallel_seconds\":%s,"
+                + "\"median_speedup\":%.6f,\"bit_identical\":true,\"output_sha256\":%s}%n",
+                requested, effective, Runtime.getRuntime().availableProcessors(), input.length, input[0].length,
+                Arrays.toString(one), Arrays.toString(several), median(one)/median(several), quote(serialHash));
         }
     }
 
