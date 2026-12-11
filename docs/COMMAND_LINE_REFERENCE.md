@@ -4,13 +4,13 @@ This page is the reference for the current GPU eQTL command-line interface. It l
 
 ## Invocation
 
-The runnable artifact is `target/gpu-eqtl-1.9.4.4-all.jar`. On recent Java versions, put `--enable-native-access=ALL-UNNAMED` before `-jar` to suppress native-library access warnings.
+The runnable artifact is `target/gpu-eqtl-1.9.4.5-all.jar`. On recent Java versions, put `--enable-native-access=ALL-UNNAMED` before `-jar` to suppress native-library access warnings.
 
 ```text
-java [JVM options] -jar gpu-eqtl-1.9.4.4-all.jar legacy.ini
-java [JVM options] -jar gpu-eqtl-1.9.4.4-all.jar --config legacy.ini [overrides]
-java [JVM options] -jar gpu-eqtl-1.9.4.4-all.jar --genotype FILE --expression FILE [options]
-java [JVM options] -jar gpu-eqtl-1.9.4.4-all.jar --predictor FILE --predictor-type TYPE --traits FILE --trait-type TYPE [options]
+java [JVM options] -jar gpu-eqtl-1.9.4.5-all.jar legacy.ini
+java [JVM options] -jar gpu-eqtl-1.9.4.5-all.jar --config legacy.ini [overrides]
+java [JVM options] -jar gpu-eqtl-1.9.4.5-all.jar --genotype FILE --expression FILE [options]
+java [JVM options] -jar gpu-eqtl-1.9.4.5-all.jar --predictor FILE --predictor-type TYPE --traits FILE --trait-type TYPE [options]
 ```
 
 An association run requires predictor/genotype and trait/expression inputs plus `--output`. `--validate-only` and `--inspect-missingness` do not run association. `--preprocess-only` requires VCF/BCF plus the trait matrix and any selected covariates, but does not require `--output`.
@@ -25,7 +25,7 @@ PowerShell:
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.4-all.jar `
+  -jar target\gpu-eqtl-1.9.4.5-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -56,7 +56,7 @@ First create alignment-specific QC and the raw FP64 dosage cache without initial
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.4-all.jar `
+  -jar target\gpu-eqtl-1.9.4.5-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -76,7 +76,7 @@ Then run association with the same source, alignment, regions, field, frequency 
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.4-all.jar `
+  -jar target\gpu-eqtl-1.9.4.5-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -100,7 +100,7 @@ The matching QC checkpoint avoids repeating aligned MAF/MAC/HWE calculations. Th
 
 ```powershell
 java --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.4-all.jar `
+  -jar target\gpu-eqtl-1.9.4.5-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --variant-index cohort.vcf.gz.tbi `
@@ -117,7 +117,7 @@ Inline coordinates are one-based inclusive. For a file of regions, use `--region
 ### Inspect missingness without association
 
 ```powershell
-java -jar target\gpu-eqtl-1.9.4.4-all.jar `
+java -jar target\gpu-eqtl-1.9.4.5-all.jar `
   --genotype predictors.csv `
   --predictor-type methylation `
   --expression proteins.csv `
@@ -134,7 +134,7 @@ Generic `--predictor` and `--traits` spellings require their corresponding type 
 
 ```powershell
 java --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.4-all.jar `
+  -jar target\gpu-eqtl-1.9.4.5-all.jar `
   --backend cpu `
   --genotype predictors.csv `
   --expression traits.csv `
@@ -280,7 +280,7 @@ matrix caches rebuild under the new identity; CSV/VCF identities are unchanged.
 | `--backend BACKEND` | `auto` (default), `cuda`, `opencl`, `cpu` | none | Selects the compute backend for this process. `auto` prefers usable CUDA, retains distinct OpenCL devices, then falls back to CPU. |
 | `--gpu-backend BACKEND` | Same values | none | Compatibility alias for `--backend`. |
 | `--block-size N` | `0`/omitted means automatic | `block_size` | Compute tile capacity. Automatic GPU sizing probes all selected devices; CPU sizing uses available JVM heap. |
-| `--threads N` | `0`/omitted means automatic | `num_threads` | Application pipeline workers. Native CPU BLAS has a separate inner thread pool. |
+| `--threads N` | `0`/omitted means automatic | `num_threads` | Application pipeline workers. Conditional CPU scans can use multiple workers to prepare and score genotype rows within a tile. GPU conditional scans keep serial row processing. Native CPU BLAS has a separate thread setting. |
 | `--genotype-block-rows N` | `0`/omitted means full-memory unless required | `genotype_block_rows` | Predictor rows per prepared/cache block; a positive value enables bounded-RAM scheduling. |
 | `--expression-block-rows N` | `0`/omitted means full-memory unless required | `expression_block_rows` | Trait rows per prepared/cache block; a positive value enables bounded-RAM scheduling. |
 | `--trait-cache MODE` | `auto` (default), `memory`, `disk` | `trait_cache` | Keeps once-prepared traits in safe heap residency or reads indexed disk blocks. |
@@ -323,7 +323,7 @@ For example, in PowerShell the `-D` argument should be quoted:
 ```powershell
 java '-Deqtl.cpu.blas=openblas' '-Deqtl.cpu.threads=8' `
   --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.4-all.jar `
+  -jar target\gpu-eqtl-1.9.4.5-all.jar `
   --backend cpu --printbackendinfo
 ```
 
