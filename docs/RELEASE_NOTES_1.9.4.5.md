@@ -13,3 +13,7 @@ The PR benchmark used two native BLAS threads. For 8,176 synthetic trans candida
 ## Upgrade and compatibility
 
 Resume a v1.9.4.4 run with its original options and backend. The checkpoint signature includes an explicitly supplied `--threads` value and the native BLAS thread setting. Use fresh output and checkpoint paths when changing those settings. The fixed-null and refitted covariance policies retain their respective models and output schemas. [Previous upgrade notes](https://github.com/robbyjo/GPU_eQTL/blob/v1.9.4.4/docs/RELEASE_NOTES_1.9.4.4.md#upgrade-and-compatibility)
+
+## Verification
+
+The clean universal build and public JAR each passed 396 of 400 tests, with 4 optional oneMKL cases skipped. Serial, parallel and streaming conditional cis and trans runs matched v1.9.4.4 result and audit files byte for byte on the synthetic compatibility fixtures. [Verification record and asset checksums](https://robbyjo.github.io/GPU_eQTL/release-1.9.4.5/verification.json)
