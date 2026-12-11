@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.9.4.5](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.5) — 2026-12-11
+
+- Allow multiple CPU row workers in conditional cis and trans scans while retaining source-order selection, tie breaking, FP64 calculations, and the existing result and audit schemas.
+- Reuse matching v1.9.4.4 checkpoints with their original settings. [Release and upgrade notes](docs/RELEASE_NOTES_1.9.4.5.md)
+
 ## [1.9.4.4](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.4) — 2026-12-06
 
 - Add `--conditional-covariance fixed-null` to reuse the original pedigree and cohort covariance through pooled conditional cis and trans SNP selection.
