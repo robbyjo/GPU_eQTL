@@ -89,6 +89,7 @@ final class QPooledConditionalRunner {
             GpuContextPool pool=new GpuContextPool(contexts);
             QConditionalRowWorkers workers=QConditionalRowWorkers.open(config.getNumThreads(),contexts);
             var reader=traits.open(traitColumns)) {
+            System.out.println("Conditional genotype tile row-worker limit: "+workers.workersFor(block));
             QPooledScoreRunner.compile(pool);
             String[] ids=raw.indexedRowIds();for(String id:ids)requireDelimited(id);
             var cis=new QPooledScoreRunner.CisIndex(Path.of(config.getTraitPositionsFilename()),ids,Long.parseLong(config.get("mixed_cis_window")));

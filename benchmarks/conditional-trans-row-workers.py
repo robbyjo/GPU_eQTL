@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 import statistics
 import subprocess
 import tempfile
@@ -67,15 +68,22 @@ def fit(command, stage, label, width, mode, env):
     start = time.perf_counter()
     result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     seconds = time.perf_counter() - start
+    log = result.stdout.decode(errors="replace")
     if result.returncode:
-        raise RuntimeError(result.stdout.decode(errors="replace")[-5000:])
+        raise RuntimeError(log[-5000:])
+    limits = re.findall(r"^Conditional genotype tile row-worker limit: (\d+)\s*$", log, re.MULTILINE)
+    if len(limits) != 1:
+        raise RuntimeError("The benchmark needs a build that reports the conditional row-worker limit")
+    limit = int(limits[0])
+    if not 1 <= limit <= width or (width > 1 and limit == 1):
+        raise RuntimeError(f"Requested {width} row workers but the run reports a limit of {limit}")
     audit = Path(str(output) + ".conditional.tsv")
     with audit.open() as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
     if len(rows) != 1 or rows[0]["Status"] != "complete":
         raise RuntimeError(f"Unsuccessful {label} analysis")
     hashes = tuple(hashlib.sha256(path.read_bytes()).hexdigest() for path in (output, audit))
-    return output, rows[0], hashes, seconds
+    return output, rows[0], hashes, seconds, limit
 
 
 def main():
@@ -107,17 +115,22 @@ def main():
                   "--reml-max-iterations", "1000", "--trait-positions", str(stage / "positions.tsv"),
                   "--mixed-cis-window", "100", "--conditional-backward", "final", "--conditional-p", "5e-8",
                   "--conditional-covariance", "fixed-null", "--genotype-block-rows", "256", "--cache-dir", str(stage / "cache")]
-        cis, first, _, _ = fit(common, stage, "cis", 1, ["--conditional-cis"], env)
+        cis, first, _, _, _ = fit(common, stage, "cis", 1, ["--conditional-cis"], env)
         mode = ["--conditional-trans", "--cis-conditioning", "unique", "--conditional-cis-results", str(cis)]
         order = [1, args.workers]
         for pair in range(args.pairs):
             order.extend((1, args.workers) if pair % 2 == 0 else (args.workers, 1))
         timings = {1: [], args.workers: []}
         expected = None
+        limits = {}
         for repetition, width in enumerate(order):
-            _, row, hashes, seconds = fit(common, stage, "trans-" + str(repetition), width, mode, env)
-            if (int(row["N"]) != samples or int(first["Signals"]) < 1 or row["CisHits"] != first["Signals"]
-                    or int(row["Signals"]) < 1 or float(row["RemainingMinLog10P"]) <= math.log10(5e-8)):
+            _, row, hashes, seconds, limit = fit(common, stage, "trans-" + str(repetition), width, mode, env)
+            if limits.setdefault(width, limit) != limit:
+                raise RuntimeError(f"Inconsistent tile row-worker limit for --threads {width}")
+            remaining = float(row["RemainingMinLog10P"])
+            if (int(row["N"]) != samples or int(row["EligibleTransVariants"]) != args.rows - 16
+                    or int(first["Signals"]) < 1 or row["CisHits"] != first["Signals"]
+                    or int(row["Signals"]) < 1 or not math.isfinite(remaining) or remaining <= math.log10(5e-8)):
                 raise RuntimeError("Unexpected conditioning, stopping or sample count")
             if expected is None:
                 expected = hashes
@@ -127,7 +140,7 @@ def main():
                 timings[width].append(seconds)
         print(json.dumps(dict(seed=SEED, samples=samples, trans_rows=args.rows-16, fixed_cis=int(first["Signals"]),
                               selected_trans=int(row["Signals"]), result_sha256=expected[0], audit_sha256=expected[1],
-                              equal_across_runs=len(order), ordered_workers=order[2:], seconds=timings,
+                              equal_across_runs=len(order), ordered_workers=order[2:], tile_worker_limits=limits, seconds=timings,
                               median_speedup=statistics.median(timings[1])/statistics.median(timings[args.workers])),
                          indent=2))
 

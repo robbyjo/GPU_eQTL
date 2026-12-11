@@ -244,8 +244,12 @@ before extrapolating throughput.
 For CPU conditional scans, `--threads N` can distribute independent rows of a
 genotype tile across at most N workers. File reads, native matrix products and
 variant selection keep their existing order. Each variant uses the same FP64
-operations and sample order. Use `--threads 1` for serial row processing.
-Budget native BLAS and Java workers with the other fits on the same host.
+operations and sample order. Omitted, zero or one selects serial row processing.
+The reported row-worker limit applies to a full genotype tile and is capped by
+the processors available to the JVM. Small tiles can run with fewer workers.
+Keep the original thread option when resuming a checkpoint, because the
+configuration signature includes explicitly supplied thread counts. Budget
+native BLAS and Java workers with the other fits on the same host.
 Benchmark representative workloads before increasing production concurrency.
 
 ## Fixed null covariance (opt-in)

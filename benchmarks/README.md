@@ -82,6 +82,9 @@ Run `python benchmarks/conditional-trans-row-workers.py --jar target/gpu-eqtl-1.
 from the repository root. The harness generates synthetic genotypes and phenotypes
 from the public design fixture and imports the unique signals from a preceding
 fixed-null cis fit. It warms each worker setting, alternates full CLI invocations,
-uses a fresh null cache and result directory per fit, and reports every wall time.
+uses a fresh null cache and output path per fit, and reports the individual wall times.
+The JVM must report a parallel-capable full genotype tile for the threaded trans
+runs. The reported limit is a cap. Smaller tiles can use fewer workers, and
+the benchmark does not sample simultaneous thread occupancy.
 The selected variants and full audit must match byte for byte on every run.
 Use `--copies 8 --rows 3072 --pairs 4` for a smaller dataset.
