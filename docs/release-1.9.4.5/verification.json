@@ -1,0 +1,341 @@
+{
+  "version": "1.9.4.5",
+  "verified_utc": "2026-12-11T18:16:45+00:00",
+  "source_pr": {
+    "number": 87,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/87",
+    "head": "d9c8d0b3be149681d4e6d64b182916768e945cf1",
+    "sha": "89d495819370561930004a064c4783e087d8cf0a",
+    "tree": "c1b9914c3628a37db0dcf2f36cf111fb9af6e881",
+    "checks": [
+      {
+        "name": "Maven tests (Java 17)",
+        "conclusion": "success",
+        "url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/48842969104/job/150187630927"
+      }
+    ]
+  },
+  "release_pr": {
+    "number": 88,
+    "url": "https://github.com/robbyjo/GPU_eQTL/pull/88",
+    "head": "e795df705c0ddab84b051fa95c6e8ec0d945c147",
+    "sha": "495dec9b9d3e6710cd20294f581cb416fa0bcac6",
+    "tree": "56af62711f3df200ba0d5ddada24861e0b46632e",
+    "checks": [
+      {
+        "name": "Maven tests (Java 17)",
+        "conclusion": "success",
+        "url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/48843773479/job/150190477050"
+      }
+    ]
+  },
+  "tag": {
+    "tag": "v1.9.4.5",
+    "object": "98021d34e84fd97f45c578619ec810255f6c5925",
+    "commit": "e795df705c0ddab84b051fa95c6e8ec0d945c147",
+    "master": "495dec9b9d3e6710cd20294f581cb416fa0bcac6"
+  },
+  "github_release": {
+    "id": 478650295,
+    "tag": "v1.9.4.5",
+    "source": "e795df705c0ddab84b051fa95c6e8ec0d945c147",
+    "tag_object": "98021d34e84fd97f45c578619ec810255f6c5925",
+    "url": "https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.5",
+    "published": "2026-12-11T18:16:02Z",
+    "latest": true,
+    "assets": [
+      {
+        "name": "gpu-eqtl-1.9.4.5-universal.jar",
+        "bytes": 150939780,
+        "sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.5/gpu-eqtl-1.9.4.5-universal.jar"
+      },
+      {
+        "name": "RELEASE-MANIFEST.txt",
+        "bytes": 401,
+        "sha256": "8d56275a988f130457b90aa5ede01d110f850631dc9907057fcc836ee50cc5b9",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.5/RELEASE-MANIFEST.txt"
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 97,
+        "sha256": "01a5618bda6c082fe85dfc36d07580ab10f92e2d851acfa49e0309c4605887c0",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.5/SHA256SUMS"
+      }
+    ]
+  },
+  "package": {
+    "jar_sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+    "jar_bytes": 150939780,
+    "source_commit": "e795df705c0ddab84b051fa95c6e8ec0d945c147",
+    "java_class_major": 61,
+    "manifest_clean": true,
+    "backend_smoke": true,
+    "source_class_files": 399,
+    "packaged_license_files": 9,
+    "dependency_namespace_files": {
+      "org/jlinalg/": 1098,
+      "jdistlib/": 933
+    },
+    "bundled_openblas_platforms": [
+      "linux-arm64",
+      "linux-x86_64",
+      "macosx-arm64",
+      "macosx-x86_64",
+      "windows-x86_64"
+    ],
+    "unchanged_classes_outside_reviewed_production_families": true,
+    "native_resources": 78,
+    "cuda_jni_x64_payloads": 12
+  },
+  "build_test_results": {
+    "original": {
+      "tests": 398,
+      "passed": 394,
+      "skipped": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped_cases": [
+        "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled"
+      ],
+      "runtimes": [
+        [
+          "Eclipse Adoptium",
+          "21.0.4",
+          "Windows 11"
+        ]
+      ],
+      "archive_sha256": "b7403b5382a8d63fea6e9af055a02934e58059efa796976a05b652edc2efeaf3"
+    },
+    "corrected": {
+      "tests": 400,
+      "passed": 396,
+      "skipped": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped_cases": [
+        "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled"
+      ],
+      "runtimes": [
+        [
+          "Eclipse Adoptium",
+          "21.0.4",
+          "Windows 11"
+        ]
+      ],
+      "archive_sha256": "639f7f1904d0986b9f7baf32060b6b6f2116b43415a01972ba2867ff79078c1c"
+    },
+    "release": {
+      "tests": 400,
+      "passed": 396,
+      "skipped": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped_cases": [
+        "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+        "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled"
+      ],
+      "runtimes": [
+        [
+          "Eclipse Adoptium",
+          "21.0.4",
+          "Windows 11"
+        ]
+      ],
+      "archive_sha256": "500c20c3265f42236bc3bd28e988ed5b6950582d121950a8982f880176908566"
+    }
+  },
+  "packaged_tests": {
+    "version": "1.9.4.5",
+    "jar_sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+    "tests": 400,
+    "passed": 396,
+    "optional_aborted": 4,
+    "failures": 0,
+    "errors": 0,
+    "java_version": "25",
+    "java_vendor": "Oracle Corporation",
+    "production_classes_from_exact_release_jar": true,
+    "all_maven_case_outcomes_match": true
+  },
+  "packaged_backends": [
+    "Driver: CUDA driver API 13.5",
+    "Compute API: CUDA Runtime 12.6 (compute capability 7.5)",
+    "Driver: Windows 11 10.0",
+    "Compute API: OpenBLAS 0.3.34 via JavaCPP 1.5.14, requested 4 BLAS threads (native limit may be lower; bundled native library)"
+  ],
+  "compatibility": {
+    "previous_version": "1.9.4.4",
+    "previous_sha256": "cfb0600415032aa664803ea931daca56e06ccc70c1f3fe8d0e6a8e9ec9d6c028",
+    "candidate_sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+    "mask_sample_counts": [
+      96,
+      94
+    ],
+    "locus_rows": {
+      "cis": 37,
+      "trans": 67
+    },
+    "genotype_tile_rows": 32,
+    "threads_requested": [
+      1,
+      4
+    ],
+    "active_processors": 4,
+    "cpu_blas": "OpenBLAS",
+    "blas_threads": 2,
+    "case_comparisons": [
+      {
+        "policy": "refit",
+        "analysis": "cis",
+        "rows": 4,
+        "old_checkpoint_resume_unchanged": true,
+        "legacy_worker_width_change_rejected_without_mutation": true,
+        "old_null_payloads_unchanged": true,
+        "fresh_serial_parallel_streaming_outputs_byte_exact": true,
+        "observed_full_tile_worker_limits": {
+          "serial": 1,
+          "parallel": 4,
+          "streaming": 4
+        },
+        "csv_sha256": "3c0e906abd3391cbd822fe6d9c1108e6b358b47701a92e27be6a9cc19320402b",
+        "audit_sha256": "c6b6960cc544a210743ec36e3f4cccb605b61ee31fb750d92540862be2dc5b16"
+      },
+      {
+        "policy": "refit",
+        "analysis": "trans",
+        "rows": 2,
+        "old_checkpoint_resume_unchanged": true,
+        "legacy_worker_width_change_rejected_without_mutation": true,
+        "old_null_payloads_unchanged": true,
+        "fresh_serial_parallel_streaming_outputs_byte_exact": true,
+        "observed_full_tile_worker_limits": {
+          "serial": 1,
+          "parallel": 4,
+          "streaming": 4
+        },
+        "csv_sha256": "ecac777d327e84ba3e73341c371f1cf2f09ee2d702836f7c24c1a3008be9ffa1",
+        "audit_sha256": "6a53017b6f123021db32c52b4acc56d53fb4a437a8697447656622934d7a150a"
+      },
+      {
+        "policy": "fixed",
+        "analysis": "cis",
+        "rows": 4,
+        "old_checkpoint_resume_unchanged": true,
+        "legacy_worker_width_change_rejected_without_mutation": true,
+        "old_null_payloads_unchanged": true,
+        "fresh_serial_parallel_streaming_outputs_byte_exact": true,
+        "observed_full_tile_worker_limits": {
+          "serial": 1,
+          "parallel": 4,
+          "streaming": 4
+        },
+        "csv_sha256": "e215971d160a20a7847744b92be9e4aedf5225fc1f76805c294c7e77d8531b31",
+        "audit_sha256": "59264fc1872b6997df76546486e38e4d3e94238d6c84c6ffe1ca382fd8a6a3b5"
+      },
+      {
+        "policy": "fixed",
+        "analysis": "trans",
+        "rows": 2,
+        "old_checkpoint_resume_unchanged": true,
+        "legacy_worker_width_change_rejected_without_mutation": true,
+        "old_null_payloads_unchanged": true,
+        "fresh_serial_parallel_streaming_outputs_byte_exact": true,
+        "observed_full_tile_worker_limits": {
+          "serial": 1,
+          "parallel": 4,
+          "streaming": 4
+        },
+        "csv_sha256": "a7ce6e1ca39ee17e9402d708646e2d21e2e8a3f55c7de7dbaf8508f2cec36a39",
+        "audit_sha256": "fb25f96d10e24699b39bd6a40984e8638b721fa0c9bab8f754f542d7e33dcaec"
+      }
+    ],
+    "predictor_missing": "mean",
+    "exact_alias_crosses_tile_boundary": true,
+    "dense_r_gls_reference": {
+      "r_version": "Rscript (R) version 4.6.1 (2026-06-24)",
+      "comparisons": 54,
+      "max_absolute_difference": 1.13686837721616e-13,
+      "tolerance": 2e-07,
+      "table_sha256": "7d6f2859c5ba709e2940ed3e396182ded6bff6b50e74075d96328c4ad26c3603"
+    }
+  },
+  "synthetic_benchmark": {
+    "seed": 625311,
+    "samples": 768,
+    "trans_rows": 2305,
+    "fixed_cis": 2,
+    "selected_trans": 8,
+    "result_sha256": "ba9999a43e2145990cd8331448727d1328429fb41f6354731b396adadf47b74c",
+    "audit_sha256": "1aaa28b818d643e33de6294dd27686a192531ad1e6279b884941ec0c638aabf8",
+    "equal_across_runs": 6,
+    "ordered_workers": [
+      1,
+      4,
+      4,
+      1
+    ],
+    "tile_worker_limits": {
+      "1": 1,
+      "4": 4
+    },
+    "seconds": {
+      "1": [
+        3.424350699999195,
+        3.2617898999997124
+      ],
+      "4": [
+        3.4167216999994707,
+        3.3282715000004828
+      ]
+    },
+    "median_speedup": 0.9912746242648478,
+    "jar_sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+    "jar_bytes": 150939780,
+    "source_commit": "e795df705c0ddab84b051fa95c6e8ec0d945c147",
+    "matches_review_fixture_bytes": true
+  },
+  "metadata_ci": {
+    "Tests": {
+      "id": 48844650949,
+      "head_sha": "495dec9b9d3e6710cd20294f581cb416fa0bcac6",
+      "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/48844650949",
+      "conclusion": "success"
+    },
+    "pages build and deployment": {
+      "id": 48844648564,
+      "head_sha": "495dec9b9d3e6710cd20294f581cb416fa0bcac6",
+      "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/48844648564",
+      "conclusion": "success"
+    }
+  },
+  "pages_files_sha256": {
+    "index.html": "b6c4774f1251d15748a490d25037a90ce3dd13f8fd6e81727f36de309df626a9",
+    "updates.html": "e3cf28a24ebbbd0ee2c137c7078428e90e6eac2d19f500941e437d1cee0e2c59",
+    "site.js": "cdfa3d06c64cd36b3036bb043aca481d24312a1719fc70838dcbe86298e21d93",
+    "site.css": "1af12a35a9f138116433ccb989fc3893993cf8f6682a9e9c374e3261e23306e3"
+  },
+  "review_findings": {
+    "worker_cancellation": "Two original-code regressions reproduced: interrupted small tiles continued processing and the producer could return while a cancelled parallel callback was active. Both passed after correction.",
+    "benchmark": "A serial-only v1.9.4.4 JAR was previously accepted for parallel timing. The corrected benchmark rejects that binary, verifies the eligible locus count and finite stopping evidence, and reports the configured full-tile worker cap.",
+    "fp64_order": "The caller reduces in source order. The work split preserves per-row arithmetic, tie selection and file ordering."
+  },
+  "limitations": [
+    "Benchmark timings apply to the stated synthetic inputs and host.",
+    "Native qualification was performed on Windows x64. Four optional oneMKL-profile tests skipped in the universal build."
+  ],
+  "cleanup": {
+    "removed_files": 5504.0,
+    "removed_logical_bytes": 245993718.0,
+    "protected_files": 16,
+    "synthetic_case_trees_excluded": true
+  }
+}
