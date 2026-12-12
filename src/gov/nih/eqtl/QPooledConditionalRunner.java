@@ -554,8 +554,17 @@ final class QPooledConditionalRunner {
             this.workers=workers;
             this.source=source;this.rows=rows;this.mask=mask;this.geometry=geometry;this.policy=policy;this.block=block;ids=allIds;
             long bytes=Math.multiplyExact(Math.multiplyExact((long)rows.length,mask.length),8);
-            cached=bytes<=Math.min(budget,Runtime.getRuntime().maxMemory()/4)?new double[rows.length][]:null;
-            if(cached!=null)for(int first=0;first<rows.length;first+=block){double[][] tile=load(first,Math.min(block,rows.length-first));System.arraycopy(tile,0,cached,first,tile.length);}
+            long available = Math.min(budget, Runtime.getRuntime().maxMemory() / 4);
+            int cacheRows = rows.length;
+            if (bytes > available) {
+                long rowsWithinBudget = available / (Double.BYTES * (long) mask.length);
+                cacheRows = (int) (rowsWithinBudget / block) * block;
+            }
+            cached = new double[cacheRows][];
+            for (int first = 0; first < cacheRows; first += block) {
+                double[][] tile = load(first, Math.min(block, cacheRows - first));
+                System.arraycopy(tile, 0, cached, first, tile.length);
+            }
         }
         public int size(){return rows.length;}public String id(int i){return ids[rows[i]];}
         public int blockRows(){return block;}
@@ -567,7 +576,14 @@ final class QPooledConditionalRunner {
             for (int j=0;j<values.length;j++) values[j]=prepare(values[j],policy);
             return values;
         }
-        public double[][] rotated(int first,int count)throws Exception{return cached==null?load(first,count):Arrays.copyOfRange(cached,first,first+count);}
+        public double[][] rotated(int first, int count) throws Exception {
+            // A partial cache must reproduce the uncached call's native BLAS tile shape.
+            boolean originalTile = first % block == 0 && count == block;
+            if (first + count <= cached.length && (cached.length == rows.length || originalTile)) {
+                return Arrays.copyOfRange(cached, first, first + count);
+            }
+            return load(first, count);
+        }
         private double[][] load(int first,int count)throws Exception {
             double[][] values=source.readRows(Arrays.copyOfRange(rows,first,first+count),mask).values();
             workers.forEach(values.length, j -> values[j]=prepare(values[j],policy));
