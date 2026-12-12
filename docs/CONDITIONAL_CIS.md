@@ -234,10 +234,13 @@ with open("conditional-signals.csv.conditional.tsv", newline="") as stream:
     audits = list(csv.DictReader(stream, delimiter="\t"))
 ```
 
-`--conditional-cache-mb` bounds the optional per-phenotype rotated genotype
-cache; zero streams indexed tiles on every pass. Heap headroom provides an
-additional bound. Neither path constructs a dense sample projector or a full
-variant-by-variant LD matrix. Runtime depends on cis size, masks, conditioning
+`--conditional-cache-mb` limits the FP64 genotype rotations retained per phenotype.
+The effective budget is also bounded by one quarter of the JVM heap. If a full
+cis or trans locus exceeds that budget, the runner retains as many whole scan
+tiles as fit, in input order. It streams the remainder on each selection pass.
+Zero streams the entire locus. Partial caching recomputes individual selected
+rows using their original multiplication shape. Tiled computation avoids a dense
+sample projector and a full variant-by-variant LD matrix. Runtime depends on cis size, masks, conditioning
 rounds, REML convergence and cache residency. Benchmark representative inputs
 before extrapolating throughput.
 
