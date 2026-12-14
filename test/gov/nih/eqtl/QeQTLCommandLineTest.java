@@ -13,6 +13,64 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class QeQTLCommandLineTest {
+    @Test void conditionalSkatSupportsCliAndIniAndRejectsSnpOnlySettings(@TempDir Path directory) throws Exception {
+        String[] direct = {"--analysis", "skat", "--mixed-null-fitter", "pedigree-block",
+            "--pedigree", "ped.tsv", "--covariates", "cov.csv", "--pedigree-group", "FHS",
+            "--residual-group-column", "Cohort", "--pooled-skat-maf-cutoffs", ".01",
+            "--conditional-cis", "--mixed-cis-window", "100000", "--trait-positions", "traits.tsv"};
+        assertEquals("svd", QeQTLCommandLine.parse(direct).config().getSkatConditioning());
+        Path ini = directory.resolve("conditional.ini");
+        Files.writeString(ini, "analysis = skat\nmixed_null_fitter = pedigree-block\npedigree_file = ped.tsv\n"
+            + "covariate_file = cov.csv\npedigree_group = FHS\nresidual_group_column = Cohort\n"
+            + "pooled_skat_maf_cutoffs = .01\nconditional_trans = true\ntrait_positions = positions.tsv\n"
+            + "mixed_cis_window = 100000\nskat_conditioning = burden\nskat_conditioning_windows = seeds.tsv\n");
+        var config = QeQTLCommandLine.parse(new String[]{ini.toString()}).config();
+        assertTrue(config.getConditionalTrans());
+        assertEquals("burden", config.getSkatConditioning());
+        assertEquals(directory.resolve("positions.tsv").toString(), config.getTraitPositionsFilename());
+        assertEquals(directory.resolve("seeds.tsv").toString(), config.getSkatConditioningWindowsFilename());
+        String[] overridePath = {"--config", ini.toString(), "--skat-conditioning-windows", "other-seeds.tsv"};
+        assertEquals(Path.of("other-seeds.tsv").toAbsolutePath().normalize().toString(),
+            QeQTLCommandLine.parse(overridePath).config().getSkatConditioningWindowsFilename());
+        String[] kernel = {"--config", ini.toString(), "--skat-conditioning", "kernel"};
+        assertEquals("kernel", QeQTLCommandLine.parse(kernel).config().getSkatConditioning());
+        for (String[] override : new String[][] {
+            {"--skat-conditioning", "leading-pcs"}, {"--conditional-backward", "final"},
+            {"--conditional-cycle-restarts", "1"}, {"--conditional-cycle-search-states", "5"},
+            {"--conditional-covariance", "fixed-null"}, {"--cis-conditioning", "all"},
+            {"--conditional-cis-results", "snps.csv"}, {"--threshold", "pval", "0.01"},
+            {"--set-null-fitter", "legacy"}, {"--mixed-trait-batch-size", "2"}, {"--precision", "fp32"}
+        }) {
+            var args = new java.util.ArrayList<>(java.util.List.of("--config", ini.toString()));
+            args.addAll(java.util.List.of(override));
+            assertThrows(IllegalArgumentException.class, () -> QeQTLCommandLine.parse(args.toArray(String[]::new)),
+                java.util.Arrays.toString(override));
+        }
+        assertThrows(IllegalArgumentException.class,
+            () -> QeQTLCommandLine.parse(new String[]{"--skat-conditioning", "svd"}));
+        assertThrows(IllegalArgumentException.class,
+            () -> QeQTLCommandLine.parse(new String[]{"--skat-conditioning-windows", "seeds.tsv"}));
+    }
+
+    @Test void prespecifiedWindowInputIsProtectedAndItsContentsAreSigned(@TempDir Path directory) throws Exception {
+        Path genotype = Files.writeString(directory.resolve("g.csv"), "genotype");
+        Path traits = Files.writeString(directory.resolve("y.csv"), "traits");
+        Path seeds = Files.writeString(directory.resolve("seeds.tsv"), "Trait_ID\tSet_ID\ny\tB\n");
+        var config = new QeQTLAnalysisConfig(java.util.Map.of("genotype_file", genotype.toString(),
+            "expression_file", traits.toString(), "skat_conditioning_windows", seeds.toString()));
+        config.set("output_file", seeds.toString());
+        assertThrows(java.io.IOException.class, () -> QAnalysisPaths.validate(config,
+            genotype.toString(), traits.toString(), null, null, null, directory.resolve("qc.csv"), null));
+        config.set("output_file", directory.resolve("out.csv").toString());
+        int[] columns = {0};
+        String original = QMixedModelRunner.signature(config, columns, columns, "conditional-window-test");
+        var modified = Files.getLastModifiedTime(seeds);
+        Files.writeString(seeds, "Trait_ID\tSet_ID\ny\tC\n");
+        Files.setLastModifiedTime(seeds, modified);
+        org.junit.jupiter.api.Assertions.assertNotEquals(original,
+            QMixedModelRunner.signature(config, columns, columns, "conditional-window-test"));
+    }
+
     @Test void spectralSetNullCanBeSelectedForEverySupportedSetMethod() throws Exception {
         for(String method:new String[]{"burden","skat","skat-o"}) {
             var config=QeQTLCommandLine.parse(new String[]{"--analysis",method,"--pedigree","ped.tsv",

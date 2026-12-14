@@ -71,7 +71,7 @@ final class QPooledSkatTile {
         covariance = ops.cross(residuals,residuals,"pooled-skat-covariance");
     }
 
-    private static double[] centered(double[] full,int[] mask,boolean alt,QMissingValuePolicy missing) {
+    static double[] centered(double[] full,int[] mask,boolean alt,QMissingValuePolicy missing) {
         double[] values = new double[mask.length]; int called = 0; double sum = 0;
         for (int i=0; i<mask.length; i++) {
             double value = full[mask[i]];

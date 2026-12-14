@@ -75,6 +75,8 @@ public final class QeQTLCommandLine {
         VALUE_OPTIONS.put("--conditional-cis-results", "conditional_cis_results");
         VALUE_OPTIONS.put("--cis-hit-p", "cis_hit_p");
         VALUE_OPTIONS.put("--conditional-p", "conditional_p");
+        VALUE_OPTIONS.put("--skat-conditioning", "skat_conditioning");
+        VALUE_OPTIONS.put("--skat-conditioning-windows", "skat_conditioning_windows");
         VALUE_OPTIONS.put("--conditional-max-signals", "conditional_max_signals");
         VALUE_OPTIONS.put("--conditional-backward", "conditional_backward");
         VALUE_OPTIONS.put("--conditional-cycle-restarts", "conditional_cycle_restarts");
@@ -138,7 +140,8 @@ public final class QeQTLCommandLine {
         "genotype_file", "expression_file", "covariate_file", "cohort_model", "output_file", "family_file", "pedigree_file", "relationship_matrix",
         "cache_dir", "cache_report", "checkpoint_dir", "profile_output", "variant_qc_output",
         "variant_qc_checkpoint", "variant_index", "regions_file", "missingness_qc_output",
-        "variant_sets", "set_audit_output", "trait_positions", "mixed_null_cache_dir", "conditional_traits", "conditional_cis_results");
+        "variant_sets", "set_audit_output", "trait_positions", "mixed_null_cache_dir", "conditional_traits", "conditional_cis_results",
+        "skat_conditioning_windows");
 
     private QeQTLCommandLine() { }
 
@@ -341,8 +344,10 @@ public final class QeQTLCommandLine {
               --residual-group-column NAME     Separate fitted residual variance per group
               --pedigree-group VALUE           Group with pedigree covariance (others independent)
               --trait-positions FILE           ID/CHROM/POS TSV, positions are 1-based
-              --conditional-cis                Forward/backward conditional cis signal selection
-              --conditional-trans              Select trans signals with permanent trait-specific cis adjustment
+              --conditional-cis                Select cis SNPs or, with pooled SKAT, incremental cis windows
+              --conditional-trans              Select trans SNPs or windows after trait-specific cis adjustment
+              --skat-conditioning MODE         Conditional pooled SKAT: svd (default), burden or kernel
+              --skat-conditioning-windows FILE  Trait_ID/Set_ID TSV of windows to condition on before selection
               --cis-conditioning MODE          unique (default): conditional cis signals, or all: marginal cis hits
               --conditional-cis-results FILE   Reuse completed conditional cis CSV and its .conditional.tsv audit
               --cis-hit-p P                    Marginal cis hit threshold in all mode (default: conditional-p)
@@ -352,7 +357,7 @@ public final class QeQTLCommandLine {
               --conditional-cycle-restarts N    Bounded full-locus-verified cycle retries (0..64; default 0)
               --conditional-covariance MODE     refit (default) or fixed-null covariance during selection
               --conditional-cycle-search-states N  Alternative conditioning sets after a cycle (0..1024; default 0)
-              --conditional-cache-mb N          Per-trait rotated genotype cache budget (default: 256)
+              --conditional-cache-mb N          Per-trait conditional genotype cache budget (default: 256)
               --conditional-traits FILE         Exact trait IDs to analyze, one per line
               --mixed-cis-window BP            Restrict block score tests to this cis radius
               --factor-covariates LIST         Force numeric-looking variables to be categorical

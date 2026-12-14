@@ -261,7 +261,7 @@ final class QPooledPedigreeModel {
                 return new Fit(this,baseline.variance.clone(),weights,py,inverse,baseline.responseScale,logLik,Double.NaN,0,false,projection.orthonormalColumns());
             }
         }
-        private void requireIdentifiableCovariance() {
+        double[][] projectedDiagonalGram() {
             int count=names.size();double[][][] projected=new double[count][p][p];double[][] gram=new double[count][count];double[] rawNorm=new double[count];
             for(int i=0;i<n;i++) {
                 double leverage=dot(q[i],q[i]);double[] kernel=new double[count];kernel[0]=eigen[i];kernel[residual[i]]=1;
@@ -272,9 +272,15 @@ final class QPooledPedigreeModel {
                 }
             }
             for(int a=0;a<count;a++)for(int b=0;b<count;b++)for(int j=0;j<p;j++)for(int k=0;k<p;k++)gram[a][b]+=projected[a][j][k]*projected[b][j][k];
+            for(int a=combinedIdentity?1:0;a<count;a++)
+                if(gram[a][a]<=1e-10*Math.max(1,rawNorm[a]))throw new Unestimable("Covariance component has no estimable residual contrasts: "+names.get(a));
+            return gram;
+        }
+        private void requireIdentifiableCovariance() {
+            int count=names.size();
+            double[][] gram=projectedDiagonalGram();
             int first=combinedIdentity?1:0;double[][] normalized=new double[count-first][count-first];
             for(int a=first;a<count;a++) {
-                if(gram[a][a]<=1e-10*Math.max(1,rawNorm[a]))throw new Unestimable("Covariance component has no estimable residual contrasts: "+names.get(a));
                 for(int b=first;b<count;b++)normalized[a-first][b-first]=gram[a][b]/Math.sqrt(gram[a][a]*gram[b][b]);
             }
             try {
@@ -287,6 +293,19 @@ final class QPooledPedigreeModel {
             double[] result=input.clone();
             for(Rotation block:rotations){int[] rows=block.rows;int m=rows.length;
                 for(int j=0;j<m;j++){double sum=0;for(int i=0;i<m;i++)sum+=block.vectors[i*m+j]*input[rows[i]];result[rows[j]]=sum;}}
+            return result;
+        }
+        int iterationLimit() { return maxIterations; }
+        double[] unrotate(double[] rotated) {
+            double[] result=rotated.clone();
+            for(Rotation block:rotations) {
+                int[] rows=block.rows;int m=rows.length;
+                for(int i=0;i<m;i++) {
+                    double sum=0;
+                    for(int j=0;j<m;j++)sum+=block.vectors[i*m+j]*rotated[rows[j]];
+                    result[rows[i]]=sum;
+                }
+            }
             return result;
         }
         double[][] rotateRows(double[][] inputs) {
@@ -540,13 +559,19 @@ final class QPooledPedigreeModel {
         }
         /** Rows in rotated, whitened sample coordinates. Their Gram matrix is G' P G. */
         double[][] skatResiduals(double[][] centered, gov.nih.eqtl.settest.QSetMatrixOperations products) {
-            double[][] whitened = geometry.rotateRows(centered);
-            for (double[] row : whitened)
-                for (int i = 0; i < row.length; i++) row[i] *= sqrtWeights[i];
+            return skatResiduals(centered,products,skatBasis());
+        }
+        double[][] skatBasis() {
             double[][] basis = new double[geometry.n][geometry.p];
             for (int i = 0; i < basis.length; i++)
                 System.arraycopy(scoreBasis, i * geometry.p, basis[i], 0, geometry.p);
-            return products.residualize(whitened, basis);
+            return basis;
+        }
+        double[][] skatResiduals(double[][] centered, gov.nih.eqtl.settest.QSetMatrixOperations products, double[][] basis) {
+            double[][] whitened = geometry.rotateRows(centered);
+            for (double[] row : whitened)
+                for (int i = 0; i < row.length; i++) row[i] *= sqrtWeights[i];
+            return products.residualize(whitened,basis);
         }
         double[] skatResponse() {
             double[] response = new double[py.length];

@@ -76,14 +76,20 @@ public class QeQTLAnalysisConfig {
         boolean pooledSkat = block && getAnalysisMethod() == QSetTestMethod.SKAT;
         if (pooledSkat) {
             QPooledSkatRunner.cutoffs(this);
-            if (conditional || traitBatch != 1 || get("set_null_fitter") != null
-                    || getTraitPositionsFilename() != null || get("mixed_cis_window") != null)
-                throw new IllegalArgumentException("Pooled SKAT tests the supplied complete sets/windows per trait panel; conditional, batched, set-null-fitter and single-variant cis switches are incompatible");
+            if (traitBatch != 1 || get("set_null_fitter") != null)
+                throw new IllegalArgumentException("Pooled SKAT requires trait batch 1 and the pedigree-block fitter");
+            if (conditional) {
+                requireSupportedSkatSelection();
+            } else if (getTraitPositionsFilename() != null || get("mixed_cis_window") != null) {
+                throw new IllegalArgumentException("Pooled SKAT trait positions and cis radius require --conditional-cis or --conditional-trans");
+            }
             if (!java.util.Set.of("shared", "direct").contains(mIni.getOrDefault("pooled_skat_schedule","shared")))
                 throw new IllegalArgumentException("pooled-skat-schedule must be shared or direct");
         } else if (get("pooled_skat_maf_cutoffs") != null || get("pooled_skat_schedule") != null) {
             throw new IllegalArgumentException("Pooled SKAT settings require --analysis skat --mixed-null-fitter pedigree-block");
         }
+        if ((get("skat_conditioning") != null || get("skat_conditioning_windows") != null) && !(pooledSkat && conditional))
+            throw new IllegalArgumentException("--skat-conditioning and --skat-conditioning-windows require conditional pooled SKAT");
         if(block) {
             if(!getMixedModel().equals("score")||(getAnalysisMethod().isSetTest() && !pooledSkat)||getPedigreeFilename()==null
                 ||getRelationshipMatrixFilename()!=null||getRandomCovariates()!=null||getCovariateFilename()==null
@@ -133,6 +139,25 @@ public class QeQTLAnalysisConfig {
             throw new IllegalArgumentException("--pedigree-id-column requires --pedigree and --covariates");
     }
 
+    private void requireSupportedSkatSelection() {
+        getSkatConditioning();
+        if (!getCisConditioning().equals("unique") || get("conditional_cis_results") != null || get("cis_hit_p") != null)
+            throw new IllegalArgumentException("Conditional trans SKAT selects cis windows from the supplied genotypes; --cis-conditioning all, --conditional-cis-results and --cis-hit-p apply to SNP selection");
+        if (!getConditionalCovariance().equals("refit"))
+            throw new IllegalArgumentException("Conditional SKAT refits the null model after each selected window");
+        for (String option : new String[] {"conditional_backward", "conditional_cycle_restarts", "conditional_cycle_search_states"}) {
+            if (get(option) != null)
+                throw new IllegalArgumentException("--" + option.replace('_', '-') + " applies to single-variant conditional selection");
+        }
+    }
+
+    public String getSkatConditioning() {
+        String mode = mIni.getOrDefault("skat_conditioning", "svd").toLowerCase(Locale.ROOT);
+        if (!java.util.Set.of("svd", "burden", "kernel").contains(mode))
+            throw new IllegalArgumentException("--skat-conditioning must be svd, burden or kernel");
+        return mode;
+    }
+
     public String getMixedModel() {
         String value = mIni.get("mixed_model");
         if (value == null) return getPedigreeFilename() != null || getRelationshipMatrixFilename() != null || getRandomCovariates() != null ? "score" : "none";
@@ -172,6 +197,9 @@ public class QeQTLAnalysisConfig {
     public int getConditionalMaxSignals(){int v=Integer.parseInt(mIni.getOrDefault("conditional_max_signals","20"));if(v<1||v>1000)throw new IllegalArgumentException("conditional-max-signals must be 1..1000");return v;}
     public long getConditionalCacheBytes(){long v=Long.parseLong(mIni.getOrDefault("conditional_cache_mb","256"));if(v<0)throw new IllegalArgumentException("conditional-cache-mb must be nonnegative");return Math.multiplyExact(v,1048576L);}
     public String getConditionalTraitsFilename(){return expandPath(get("conditional_traits"),getIniPath());}
+    public String getSkatConditioningWindowsFilename() {
+        return expandPath(get("skat_conditioning_windows"), getIniPath());
+    }
     public String getConditionalBackward(){String v=mIni.getOrDefault("conditional_backward","every-step").toLowerCase(java.util.Locale.ROOT);if(!v.equals("every-step")&&!v.equals("final"))throw new IllegalArgumentException("conditional-backward must be every-step or final");return v;}
     public int getConditionalCycleRestarts(){int v=Integer.parseInt(mIni.getOrDefault("conditional_cycle_restarts","0"));if(v<0||v>64)throw new IllegalArgumentException("conditional-cycle-restarts must be 0..64");return v;}
     public String getConditionalCovariance(){String v=mIni.getOrDefault("conditional_covariance","refit").toLowerCase(java.util.Locale.ROOT);if(!v.equals("refit")&&!v.equals("fixed-null"))throw new IllegalArgumentException("conditional-covariance must be refit or fixed-null");return v;}

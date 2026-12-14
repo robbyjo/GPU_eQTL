@@ -96,6 +96,22 @@ final class QPooledResultCheckpoint implements AutoCloseable {
             return offset==expected.length();
         }
     }
+    /** Stream the replay through the same model-bound digest before publishing its missing partner. */
+    void writeOrVerifyBlock(int block,QAnalysisCheckpoint.BlockWriter action)throws Exception {
+        if (!isComplete(block)) {
+            writeBlock(block,action);
+            return;
+        }
+        var hash=MessageDigest.getInstance("SHA-256");
+        hash.update((signature+":"+block+":").getBytes(StandardCharsets.UTF_8));
+        try (var writer=new BufferedWriter(new OutputStreamWriter(
+                new DigestOutputStream(OutputStream.nullOutputStream(),hash),StandardCharsets.UTF_8))) {
+            action.write(writer);
+        }
+        if (!MessageDigest.isEqual(hash.digest(),record(block)))
+            throw new IOException("Recomputed conditional SKAT part differs from its committed partner: "+block);
+    }
+
     void writeBlock(int block,QAnalysisCheckpoint.BlockWriter action)throws Exception {
         if(isComplete(block))throw new IOException("Refuse to overwrite committed pooled trait "+block);
         retainUncommitted(part(block));retainUncommitted(parts.directory().resolve(String.format("block-%08d.partial",block)));

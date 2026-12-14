@@ -105,7 +105,7 @@ final class QPooledSkatRunner {
         System.out.println("Pooled SKAT window processing seconds="+kernelNanos/1e9);
     }
 
-    private static String definitionStamp(QeQTLAnalysisConfig c) throws IOException {
+    static String definitionStamp(QeQTLAnalysisConfig c) throws IOException {
         if (c.getVariantSetsFilename()==null) return "";
         var a=Files.readAttributes(Path.of(c.getVariantSetsFilename()),java.nio.file.attribute.BasicFileAttributes.class);
         return a.fileKey()+":"+a.size()+":"+a.lastModifiedTime();

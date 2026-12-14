@@ -145,8 +145,9 @@ The mode currently requires `--mixed-model score`,
 `--mixed-null-fitter pedigree-block`, explicit paired cis-position/window
 arguments, `--mixed-trait-batch-size 1` and FP64. Use `--conditional-p` for
 selection; a separate ordinary output `--threshold` is rejected unless `none`.
-Conditioning on set burdens, arbitrary supplied GLS covariance and legacy
-per-SNP REML modes is not supported by this option.
+Single-variant selection uses the pooled pedigree covariance and additive SNP dosage model.
+For regional conditional scans with SVD, burden or kernel adjustment, select
+`--analysis skat`. See [conditional pooled SKAT](POOLED_SKAT.md#conditional-cis-and-trans-windows).
 
 ## Procedure
 

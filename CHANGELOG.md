@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.9.4.6](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.6) — 2026-12-14
+
+- Select conditional cis and trans rare-variant SKAT windows under the pooled pedigree model, with a separate selection history for each trait and MAF ceiling.
+- Reuse complete rotation tiles that fit the existing cache budget during conditional single-variant scans. [Release and upgrade notes](docs/RELEASE_NOTES_1.9.4.6.md)
+
 ## [1.9.4.5](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.5) — 2026-12-11
 
 - Allow multiple CPU row workers in conditional cis and trans scans while retaining source-order selection, tie breaking, FP64 calculations, and the existing result and audit schemas.

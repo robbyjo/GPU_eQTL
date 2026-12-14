@@ -165,6 +165,17 @@ class QSetTestFoundationTest {
         assertEquals("G", table.sets().get(0).entries().get(0).effectAllele());
         assertEquals(1.0, table.sets().get(0).entries().get(0).weight());
         assertTrue(table.sets().get(2).entries().isEmpty());
+        Path bed = directory.resolve("windows.bed");
+        Files.writeString(bed, "setA\tchr1\t99\t109\nsetA\tchr1\t109\t115\n"
+            + "setB\tchr1\t89\t105\nempty\tchr1\t499\t515\n");
+        var regions = gov.nih.eqtl.io.QGenomicRegions.load(null, bed,
+            gov.nih.eqtl.io.QGenomicRegions.Coordinates.BED, List.of("1"));
+        var indexed = QVariantSetTable.fromIndexedRegions(qc, regions);
+        assertEquals(table.signature(), indexed.signature());
+        assertEquals(List.of(new gov.nih.eqtl.io.QGenomicRegions.QueryInterval("1", 100, 109),
+            new gov.nih.eqtl.io.QGenomicRegions.QueryInterval("1", 110, 115)), indexed.intervals().get("setA"));
+        assertEquals(List.of(new gov.nih.eqtl.io.QGenomicRegions.QueryInterval("1", 500, 515)),
+            indexed.subset(2, 3).intervals().get("empty"));
     }
 
     @Test
@@ -193,6 +204,15 @@ class QSetTestFoundationTest {
                 assertEquals(entry.alt(), entry.effectAllele());
                 assertEquals(1.0, entry.weight());
             }
+        int[] columns = {0, 1};
+        try (var raw = gov.nih.eqtl.io.QRawMatrixCache.openOrBuild(directory.resolve("cache"),
+                gov.nih.eqtl.io.QRawMatrixCache.signature(source, columns), source, columns, 2, false)) {
+            var indexed = QVariantSetTable.fromIndexedSlidingWindows(raw, 10, 5);
+            assertEquals(table.sets(), indexed.sets());
+            assertEquals(table.signature(), indexed.signature());
+            assertEquals(4, raw.indexedReadStatistics().indexedRows());
+            assertEquals(0, raw.indexedReadStatistics().numericBytesRead());
+        }
         assertThrows(IllegalArgumentException.class, () ->
             QVariantSetTable.fromSlidingWindows(source, new int[] {0, 1}, 10, 11, 2));
     }

@@ -4,13 +4,13 @@ This page is the reference for the current GPU eQTL command-line interface. It l
 
 ## Invocation
 
-The runnable artifact is `target/gpu-eqtl-1.9.4.5-all.jar`. On recent Java versions, put `--enable-native-access=ALL-UNNAMED` before `-jar` to suppress native-library access warnings.
+The runnable artifact is `target/gpu-eqtl-1.9.4.6-all.jar`. On recent Java versions, put `--enable-native-access=ALL-UNNAMED` before `-jar` to suppress native-library access warnings.
 
 ```text
-java [JVM options] -jar gpu-eqtl-1.9.4.5-all.jar legacy.ini
-java [JVM options] -jar gpu-eqtl-1.9.4.5-all.jar --config legacy.ini [overrides]
-java [JVM options] -jar gpu-eqtl-1.9.4.5-all.jar --genotype FILE --expression FILE [options]
-java [JVM options] -jar gpu-eqtl-1.9.4.5-all.jar --predictor FILE --predictor-type TYPE --traits FILE --trait-type TYPE [options]
+java [JVM options] -jar gpu-eqtl-1.9.4.6-all.jar legacy.ini
+java [JVM options] -jar gpu-eqtl-1.9.4.6-all.jar --config legacy.ini [overrides]
+java [JVM options] -jar gpu-eqtl-1.9.4.6-all.jar --genotype FILE --expression FILE [options]
+java [JVM options] -jar gpu-eqtl-1.9.4.6-all.jar --predictor FILE --predictor-type TYPE --traits FILE --trait-type TYPE [options]
 ```
 
 An association run requires predictor/genotype and trait/expression inputs plus `--output`. `--validate-only` and `--inspect-missingness` do not run association. `--preprocess-only` requires VCF/BCF plus the trait matrix and any selected covariates, but does not require `--output`.
@@ -25,7 +25,7 @@ PowerShell:
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.5-all.jar `
+  -jar target\gpu-eqtl-1.9.4.6-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -56,7 +56,7 @@ First create alignment-specific QC and the raw FP64 dosage cache without initial
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.5-all.jar `
+  -jar target\gpu-eqtl-1.9.4.6-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -76,7 +76,7 @@ Then run association with the same source, alignment, regions, field, frequency 
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.5-all.jar `
+  -jar target\gpu-eqtl-1.9.4.6-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -100,7 +100,7 @@ The matching QC checkpoint avoids repeating aligned MAF/MAC/HWE calculations. Th
 
 ```powershell
 java --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.5-all.jar `
+  -jar target\gpu-eqtl-1.9.4.6-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --variant-index cohort.vcf.gz.tbi `
@@ -117,7 +117,7 @@ Inline coordinates are one-based inclusive. For a file of regions, use `--region
 ### Inspect missingness without association
 
 ```powershell
-java -jar target\gpu-eqtl-1.9.4.5-all.jar `
+java -jar target\gpu-eqtl-1.9.4.6-all.jar `
   --genotype predictors.csv `
   --predictor-type methylation `
   --expression proteins.csv `
@@ -134,7 +134,7 @@ Generic `--predictor` and `--traits` spellings require their corresponding type 
 
 ```powershell
 java --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.5-all.jar `
+  -jar target\gpu-eqtl-1.9.4.6-all.jar `
   --backend cpu `
   --genotype predictors.csv `
   --expression traits.csv `
@@ -181,8 +181,10 @@ In the tables below, “none” means the option is absent unless supplied. Bool
 | `--pooled-skat-maf-cutoffs F,...` | Required for pooled SKAT | `pooled_skat_maf_cutoffs` | Strict increasing MAF ceilings in (0, 0.5]. See [pooled SKAT](POOLED_SKAT.md). |
 | `--pooled-skat-schedule MODE` | `shared` or `direct` | `pooled_skat_schedule` | Share projected dosage patterns and covariance within each set tile or recompute uncompressed SKAT per window and cutoff. |
 | `--mixed-cis-window BASES` | Nonnegative integer | `mixed_cis_window` | Inclusive distance from trait position; requires pooled mode and `CHROM:POS:` variant IDs. Omit both cis options to test all variants. |
-| `--conditional-cis` | Flag; off | `conditional_cis = true` | Opt-in pooled FP64 forward/backward cis signal selection. Requires pedigree-block score, explicit cis positions/window and trait batch 1. See [conditional cis](CONDITIONAL_CIS.md). |
-| `--conditional-trans` | Flag, off | `conditional_trans = true` | Select trans signals while keeping phenotype-specific cis genotypes fixed. Requires the pooled conditional model. See [conditional trans](CONDITIONAL_CIS.md#conditional-trans-signals). |
+| `--conditional-cis` | Off | `conditional_cis = true` | Select individual cis variants or, with pooled SKAT, cis windows with evidence in their newly contributed variants. Requires FP64 pedigree-block score, trait positions, a cis radius and trait batch 1. See [conditional SNPs](CONDITIONAL_CIS.md) and [conditional windows](POOLED_SKAT.md#conditional-cis-and-trans-windows). |
+| `--conditional-trans` | Off | `conditional_trans = true` | Select trans SNPs or windows after selecting cis signals for the same trait. See [conditional SNPs](CONDITIONAL_CIS.md#conditional-trans-signals) and [conditional windows](POOLED_SKAT.md#conditional-cis-and-trans-windows). |
+| `--skat-conditioning MODE` | `svd` (default), `burden`, `kernel` | `skat_conditioning` | Represents selected windows in the conditional pooled SKAT null. The target test is regular SKAT under all three options. |
+| `--skat-conditioning-windows FILE` | Optional | `skat_conditioning_windows` | Trait-specific windows to include before conditional SKAT selection. Supply an ordered TSV with columns `Trait_ID` and `Set_ID`. |
 | `--cis-conditioning MODE` | `unique` | `cis_conditioning` | Use independent conditional cis signals or `all` significant marginal cis hits. |
 | `--conditional-cis-results FILE` | Optional | `conditional_cis_results` | Reuse the unique cis CSV and its adjacent `.conditional.tsv` audit. Omit to select cis signals on demand. |
 | `--cis-hit-p P` | Conditional P threshold | `cis_hit_p` | Inclusive marginal cis threshold in `all` mode. |
@@ -192,7 +194,7 @@ In the tables below, “none” means the option is absent unless supplied. Bool
 | `--conditional-covariance MODE` | `refit` | `conditional_covariance` | `refit` estimates covariance for each conditioning set. `fixed-null` estimates the full covariance once under the original covariate-only model and holds it fixed through cis/trans selection and joint GLS, including before fixed cis adjustment. Requires fresh result paths. See the variance-reuse approximation and audit fields in [conditional analysis](CONDITIONAL_CIS.md#fixed-null-covariance-opt-in). |
 | `--conditional-cycle-restarts N` | `0`; 0..64 | `conditional_cycle_restarts` | Optional bounded retries after a selection cycle. A proposed solution must pass retained leave-one-out tests and a fresh full-locus stopping scan, including the temporarily withheld variant. Each budget requires separate result paths. |
 | `--conditional-cycle-search-states N` | `0`; 0..1024 | `conditional_cycle_search_states` | Optional breadth-first search after remaining cycles. Refines the cycling set and a capped union of previous admissions, with bounded candidate/direction pools and full-locus verification. Enabling it or changing its budget requires separate result paths. Omit the option when resuming a prior default run. |
-| `--conditional-cache-mb N` | `256`; nonnegative | `conditional_cache_mb` | Rotated genotype cache budget per phenotype; zero streams tiles. |
+| `--conditional-cache-mb N` | `256`; nonnegative | `conditional_cache_mb` | Conditional genotype cache budget per phenotype. Zero disables the cache. |
 | `--conditional-traits FILE` | None | `conditional_traits` | Exact requested phenotype IDs, one per line; absent/blank/duplicate IDs fail. |
 | `--skat-o-rho-grid LIST` | `0,0.25,0.5,0.75,1` | `skat_o_rho_grid` | Strictly increasing rho grid beginning at zero and ending at one. |
 | `--skat-o-method METHOD` | `integration` (default), `simulation` | `skat_o_method` | Joint rho-grid tail integration without an event-count floor; optional correlated Gaussian simulation. See [derivation and limits](RELATED_SET_TESTS.md). |
@@ -323,7 +325,7 @@ For example, in PowerShell the `-D` argument should be quoted:
 ```powershell
 java '-Deqtl.cpu.blas=openblas' '-Deqtl.cpu.threads=8' `
   --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.5-all.jar `
+  -jar target\gpu-eqtl-1.9.4.6-all.jar `
   --backend cpu --printbackendinfo
 ```
 

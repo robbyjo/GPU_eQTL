@@ -178,14 +178,22 @@ final class QPooledScoreRunner {
             for(int i=0;i<ids.length;i++){String[] v=ids[i].split(":",3);if(v.length<2)throw new IOException("Cis score mode requires CHROM:POS-prefixed variant IDs");byChromosome.computeIfAbsent(chrom(v[0]),unused->new ArrayList<>()).add(new Variant(positive(v[1]),i));}
             for(var entry:byChromosome.entrySet()){entry.getValue().sort(Comparator.comparingLong(Variant::position).thenComparingInt(Variant::row));variants.put(entry.getKey(),entry.getValue().toArray(Variant[]::new));}
         }
-        int[] rows(String id)throws IOException {
+        record Interval(String chromosome,long start,long end) { }
+        Interval interval(String id)throws IOException {
             Position p=traits.get(id);if(p==null)throw new IOException("No exact versioned trait position for "+id);
-            Variant[] rows=variants.getOrDefault(p.chromosome,new Variant[0]);long lo=Math.max(1,p.position-Math.min(radius,p.position-1)),hi=radius>Long.MAX_VALUE-p.position?Long.MAX_VALUE:p.position+radius;
+            long lo=p.position-Math.min(radius,p.position-1);
+            long hi=radius>Long.MAX_VALUE-p.position?Long.MAX_VALUE:p.position+radius;
+            return new Interval(p.chromosome,lo,hi);
+        }
+        int[] rows(String id)throws IOException {
+            Interval window=interval(id);
+            Variant[] rows=variants.getOrDefault(window.chromosome,new Variant[0]);
+            long lo=window.start,hi=window.end;
             int a=lower(rows,lo),b=hi==Long.MAX_VALUE?rows.length:lower(rows,hi+1);
             return Arrays.stream(rows,a,b).mapToInt(Variant::row).sorted().toArray();
         }
         private static int lower(Variant[] a,long value){int lo=0,hi=a.length;while(lo<hi){int m=(lo+hi)>>>1;if(a[m].position<value)lo=m+1;else hi=m;}return lo;}
         private static long positive(String v)throws IOException{try{long value=Long.parseLong(v);if(value>0)return value;}catch(NumberFormatException ignored){}throw new IOException("Position must be a positive integer");}
-        private static String chrom(String v)throws IOException{String s=v.startsWith("chr")?v.substring(3):v;if(s.isBlank())throw new IOException("Blank chromosome");return s;}
+        static String chrom(String v)throws IOException{String s=v.startsWith("chr")?v.substring(3):v;if(s.isBlank())throw new IOException("Blank chromosome");return s;}
     }
 }
