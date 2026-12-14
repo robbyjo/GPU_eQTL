@@ -109,6 +109,51 @@ class QConditionalTransTest {
         assertTrue(audit.get(3).endsWith("\tunique\t0\t0\t"));
         assertEquals("",rows.stream().filter(r->r[1].equals("trans-only.1")).findFirst().orElseThrow()[12]);
     }
+    @Test void partialRotationCachePreservesTheFullTransResultAndAudit(@TempDir Path root) throws Exception {
+        var config = fixture(root);
+        Path genotypes = root.resolve("g.csv");
+        var lines = Files.readAllLines(genotypes);
+        // Give the trans-only control independent effects on both sides of the cache limit.
+        Path expression = root.resolve("y.csv");
+        var traits = Files.readAllLines(expression);
+        String[] response = fields(traits.get(3)), secondTrans = fields(lines.get(5));
+        assertEquals("trans-only.1", response[0]);
+        assertEquals(SNP[4], secondTrans[0]);
+        for (int i = 1; i < response.length; i++) {
+            response[i] = Double.toString(Double.parseDouble(response[i]) + 3 * Double.parseDouble(secondTrans[i]));
+        }
+        traits.set(3, String.join(",", response));
+        Files.write(expression, traits);
+        String cisAlias = lines.get(6).substring(lines.get(6).indexOf(','));
+        var intervening = new ArrayList<String>();
+        for (int i = 0; i < 1600; i++) {
+            intervening.add("3:" + (1000 + i) + ":A:G" + cisAlias);
+        }
+        // The two independent trans predictors now fall on opposite sides of 1 MiB.
+        lines.addAll(5, intervening);
+        Files.write(genotypes, lines);
+        config.set("genotype_block_rows", "32");
+        config.set("conditional_covariance", "fixed-null");
+        config.set("conditional_backward", "final");
+        config.setNumThreads(1);
+
+        output(config, root, "uncached.csv");
+        config.set("conditional_cache_mb", "0");
+        run(config);
+        var expected = results(root, "uncached.csv");
+        for (String signal : List.of(SNP[3], SNP[4])) {
+            assertTrue(expected.stream().anyMatch(r -> r[0].equals(signal) && r[1].equals("trans-only.1")), signal);
+        }
+        for (String cacheMiB : List.of("1", "4")) {
+            config.set("conditional_cache_mb", cacheMiB);
+            String file = "cache-" + cacheMiB + ".csv";
+            output(config, root, file);
+            run(config);
+            assertEquals(-1L, Files.mismatch(root.resolve("uncached.csv"), root.resolve(file)));
+            assertEquals(-1L, Files.mismatch(root.resolve("uncached.csv.conditional.tsv"),
+                    root.resolve(file + ".conditional.tsv")));
+        }
+    }
     @Test void threadedFixedCisPreservesTheFullTransResultAndAudit(@TempDir Path root)throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(Runtime.getRuntime().availableProcessors() >= 2);
         var config=fixture(root);
