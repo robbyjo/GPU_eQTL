@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 import statistics
 import subprocess
 import time
@@ -74,6 +75,14 @@ def compare(reference, observed, delimiter):
                     continue
                 if field in NUMERIC and av != "NA" and bv != "NA" and close_values(av, bv, field):
                     continue
+                if field == "P_value_method":
+                    # The inversion label includes an FP64 quadrature error estimate.
+                    tag = ";estimated-relative-error="
+                    law, separator, error = av.partition(tag)
+                    other_law, other_separator, other_error = bv.partition(tag)
+                    if separator and other_separator and law == other_law and math.isclose(
+                            float(error), float(other_error), rel_tol=2e-7, abs_tol=math.ulp(1.0)):
+                        continue
                 if field == "Variance_components" and av and bv:
                     x = [v.rsplit("=", 1) for v in av.split(";")]
                     y = [v.rsplit("=", 1) for v in bv.split(";")]
@@ -128,6 +137,7 @@ def main():
               "--cache-dir", str(root / "cache")]
     schedules = {"direct": "0", "shared": "256"}
     times = {k: [] for k in schedules}
+    scan_times = {k: [] for k in schedules}
     runs = []
     reference = None
     env = dict(os.environ, OPENBLAS_NUM_THREADS="2", OMP_NUM_THREADS="2", MKL_NUM_THREADS="2")
@@ -145,6 +155,11 @@ def main():
                 duration = time.perf_counter() - start
             if process.returncode:
                 raise RuntimeError(f"Run failed, inspect {log}")
+            counters = re.search(r"^Conditional SKAT scan and checkpoint seconds=([\d.]+), indexed rows=(\d+), read batches=(\d+)$",
+                                 log.read_text(), re.MULTILINE)
+            if counters is None:
+                raise RuntimeError(f"Missing scan counters in {log}")
+            scan_seconds, indexed_rows, batches = counters.groups()
             verify_signals(result, audit)
             if reference is None:
                 reference = result, audit
@@ -152,14 +167,16 @@ def main():
             audits = compare(reference[1], audit, "\t")
             if pair:
                 times[mode].append(duration)
+                scan_times[mode].append(float(scan_seconds))
             runs.append(dict(label=label, elapsed_seconds=duration, selected_rows=count, audit_rows=audits,
-                             command=command))
+                             indexed_rows=int(indexed_rows), read_batches=int(batches), scan_seconds=float(scan_seconds), command=command))
     medians = {key: statistics.median(vals) for key, vals in times.items()}
     digest = hashlib.sha256()
     with jar.open("rb") as stream:
         for block in iter(lambda: stream.read(1 << 20), b""):
             digest.update(block)
     report = dict(samples=samples, variants=variants, jar_sha256=digest.hexdigest(),
+                  median_scan_seconds={k: statistics.median(v) for k,v in scan_times.items()},
                   measured_pairs=args.pairs, median_seconds=medians, direct_over_shared=medians["direct"]/medians["shared"],
                   runs=runs)
     (root / "benchmark.json").write_text(json.dumps(report, indent=2) + "\n")

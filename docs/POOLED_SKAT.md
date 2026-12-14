@@ -70,7 +70,7 @@ Each forward step compares the candidate windows using only their retained varia
 
 The result CSV contains selected windows in entry order. A trans run puts its cis selections in the audit and reports trans windows in the CSV. The accompanying `.sets.tsv` audit records each candidate’s shared and added variant IDs, distinct observed carriers of the added minor alleles, residual target kernel rank, rank added by prior windows to the ordinary fixed-effect design, variance components and stopping status. Equal candidate P values follow definition order. A further qualifying window after `--conditional-max-signals` marks the stage incomplete. An incomplete cis stage blocks trans selection. Each accepted entry reflects its test at the step it entered.
 
-Each MAF ceiling has its own selection history. Use `--conditional-p` for entry and leave the ordinary `--threshold` unset. Nominal P values reflect selection on the same phenotypes. Confirmatory interpretation requires independent replication or calibration of the complete search, including candidate windows, traits and MAF ceilings. Use distinct result and checkpoint paths for each conditioning mode.
+Each MAF ceiling has its own selection history. Use `--conditional-p` for entry and leave the ordinary `--threshold` unset. Nominal P values reflect selection on the same phenotypes. Confirmatory interpretation requires independent replication or calibration of the complete search, including candidate windows, traits and MAF ceilings. Use distinct result and checkpoint paths for each conditioning mode. In kernel mode the score distribution uses the fitted nuisance variances. Finite-sample calibration with sparse carriers and several estimated window variances needs separate validation.
 
 Run the opt-in packaged benchmark with Python 3.10 or newer:
 
@@ -79,6 +79,8 @@ python benchmarks/conditional-skat.py --jar gpu-eqtl.jar --java java --output-di
 ```
 
 It runs complete cis-adjusted trans scans on public synthetic genotypes, interleaves the shared cached schedule with the direct uncached schedule, checks every result and audit row, and writes timing medians to `benchmark.json`. Use a new or empty directory for each benchmark.
+
+On the public synthetic fixture (95 observed samples, 325 variants), the shared schedule with the prepared-row cache read 325 rows in six batches. The direct schedule with caching disabled read 1,257 rows in 43 batches. Three interleaved pairs of packaged Windows/OpenBLAS runs had median scan-and-checkpoint times of 0.423 and 0.689 seconds, respectively. Median whole-process times were 2.172 and 2.425 seconds. All runs selected the same trans window after cis adjustment, with matching memberships and statistically equivalent scores and tails within the benchmark tolerances. These measurements describe the fixture and host.
 
 ## Shared and direct evaluation
 
