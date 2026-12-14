@@ -1,0 +1,359 @@
+{
+  "version": "1.9.4.6",
+  "verified_utc": "2026-12-14T18:49:45+00:00",
+  "pull_requests": [
+    {
+      "number": 90,
+      "url": "https://github.com/robbyjo/GPU_eQTL/pull/90",
+      "head": "af50568c1449330d52eb123da2a39475f02fcb8d",
+      "sha": "c22fa908c7570443ebfb02493622952be5179b07",
+      "tree": "9ec4674893ef9580c89ac9cac1be6f98306223ce",
+      "checks": [
+        [
+          "Maven tests (Java 17)",
+          "completed",
+          "success",
+          "https://github.com/robbyjo/GPU_eQTL/actions/runs/49362930214/job/151914706611"
+        ]
+      ]
+    },
+    {
+      "number": 91,
+      "url": "https://github.com/robbyjo/GPU_eQTL/pull/91",
+      "head": "9e209ddeccbb0c1e54d56292a9763a27109da9d1",
+      "sha": "7bd3ec27d8663068dce92703312c557775345402",
+      "tree": "f92255654602ea0f490da5ff7f3e32250243e7ed",
+      "checks": [
+        [
+          "Maven tests (Java 17)",
+          "completed",
+          "success",
+          "https://github.com/robbyjo/GPU_eQTL/actions/runs/49363406306/job/151916396026"
+        ]
+      ]
+    }
+  ],
+  "tag": {
+    "tag": "v1.9.4.6",
+    "commit": "9e209ddeccbb0c1e54d56292a9763a27109da9d1",
+    "object": "918680446435d261385b7992cbbf6a142ce63b94",
+    "master": "7bd3ec27d8663068dce92703312c557775345402"
+  },
+  "github_release": {
+    "id": 482132530,
+    "tag": "v1.9.4.6",
+    "source": "9e209ddeccbb0c1e54d56292a9763a27109da9d1",
+    "tag_object": "918680446435d261385b7992cbbf6a142ce63b94",
+    "url": "https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.6",
+    "published": "2026-12-14T18:49:11Z",
+    "latest": true,
+    "assets": [
+      {
+        "name": "gpu-eqtl-1.9.4.6-universal.jar",
+        "bytes": 151021659,
+        "sha256": "3044ec1aec5cfbe9cd7e82872cec1f3cb5ba2e96ac289483c874bed9e80382f1",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.6/gpu-eqtl-1.9.4.6-universal.jar"
+      },
+      {
+        "name": "RELEASE-MANIFEST.txt",
+        "bytes": 401,
+        "sha256": "c3e3aa7c5d20d91cd8520c9dc0507b37bcdf5eb2d852ff9d8fc70dbfbf361737",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.6/RELEASE-MANIFEST.txt"
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 97,
+        "sha256": "9e3bf0409901d0a19ca1f151e5863ed5c76eb52b58757178f072128698315d6d",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.6/SHA256SUMS"
+      }
+    ]
+  },
+  "build_tests": {
+    "tests": 425,
+    "passed": 421,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 4,
+    "skipped_cases": [
+      "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled"
+    ],
+    "runtimes": [
+      [
+        "Eclipse Adoptium",
+        "21.0.4",
+        "Windows 11"
+      ]
+    ],
+    "archive_sha256": "257c83afd562529de9a6ac67a9ba76abf9ba79399485ce7ce8a388a23a853fc6"
+  },
+  "packaged_tests": {
+    "version": "1.9.4.6",
+    "jar_sha256": "3044ec1aec5cfbe9cd7e82872cec1f3cb5ba2e96ac289483c874bed9e80382f1",
+    "tests": 425,
+    "passed": 421,
+    "optional_aborted": 4,
+    "failures": 0,
+    "errors": 0,
+    "java_version": "25",
+    "java_vendor": "Oracle Corporation",
+    "production_classes_from_exact_release_jar": true,
+    "all_maven_case_outcomes_match": true
+  },
+  "package": {
+    "jar_sha256": "3044ec1aec5cfbe9cd7e82872cec1f3cb5ba2e96ac289483c874bed9e80382f1",
+    "jar_bytes": 151021659,
+    "source_commit": "9e209ddeccbb0c1e54d56292a9763a27109da9d1",
+    "java_class_major": 61,
+    "manifest_clean": true,
+    "backend_smoke": true,
+    "source_class_files": 430,
+    "packaged_license_files": 9,
+    "bundled_openblas_platforms": [
+      "linux-arm64",
+      "linux-x86_64",
+      "macosx-arm64",
+      "macosx-x86_64",
+      "windows-x86_64"
+    ],
+    "unchanged_classes_outside_reviewed_production_families": true,
+    "executed_kernel_references": [
+      "automaticBackendFp32MatchesCpuReferenceWhenGpuIsPresent",
+      "automaticBackendMatchesCpuReferenceWhenFp64GpuIsPresent",
+      "cpuBackendFp32MatchesScalarReference",
+      "cpuBackendFp64MatchesScalarReference",
+      "cpuCompactPatternStatisticsMatchExplicitQr",
+      "cpuFp32ResidualizationMatchesScalarReference",
+      "cpuFp64ResidualizationMatchesScalarReference",
+      "cudaBackendFp32MatchesCpuReferenceWhenAvailable",
+      "cudaBackendMatchesCpuReferenceWhenAvailable",
+      "cudaCompactPatternStatisticsMatchExplicitQrWhenAvailable",
+      "cudaFp32ResidualizationMatchesCpuReferenceWhenAvailable",
+      "cudaFp64ResidualizationMatchesCpuReferenceWhenAvailable",
+      "openClBackendFp32MatchesCpuReferenceWhenAvailable",
+      "openClBackendMatchesCpuReferenceWhenAvailable",
+      "openClCompactPatternStatisticsMatchExplicitQrWhenAvailable",
+      "openClFp32ResidualizationMatchesCpuReferenceWhenAvailable",
+      "openClFp64ResidualizationMatchesCpuReferenceWhenAvailable",
+      "portableJavaCpuEngineMatchesScalarReference"
+    ]
+  },
+  "backends": [
+    "Driver: CUDA driver API 13.5",
+    "Compute API: CUDA Runtime 12.6 (compute capability 7.5)",
+    "Driver: Windows 11 10.0",
+    "Compute API: OpenBLAS 0.3.34 via JavaCPP 1.5.14, requested 4 BLAS threads (native limit may be lower; bundled native library)"
+  ],
+  "verified_native_resources": 78,
+  "conditional_skat_fixture": {
+    "jar_sha256": "3044ec1aec5cfbe9cd7e82872cec1f3cb5ba2e96ac289483c874bed9e80382f1",
+    "participants": 96,
+    "variants": 325,
+    "runs": 6,
+    "selected_rows": 1,
+    "audit_rows": 48,
+    "shared_rows": 325,
+    "shared_batches": 6,
+    "direct_rows": 1257,
+    "direct_batches": 43,
+    "planted_trans_and_prior_cis_verified": true,
+    "all_result_and_audit_rows_compared": true,
+    "observed_samples": 95
+  },
+  "rank_regressions": {
+    "original_failures": 2,
+    "corrected_java_passed": 2,
+    "corrected_openblas_passed": 2
+  },
+  "conditional_rotation_fixture": {
+    "baseline_version": "1.9.4.5",
+    "candidate_version": "1.9.4.6",
+    "baseline_jar_sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+    "candidate_jar_sha256": "3044ec1aec5cfbe9cd7e82872cec1f3cb5ba2e96ac289483c874bed9e80382f1",
+    "runs_per_backend": 6,
+    "comparisons": [
+      {
+        "backend": "cpu",
+        "cache_mib": 2,
+        "samples": 384,
+        "trans_rows": 2384,
+        "fixed_cis": 2,
+        "selected_trans": 2,
+        "result_sha256": "030aef09cdcfba96c103950e612ce42626e8d9265bc89907ac7bca771f431a71",
+        "audit_sha256": "1cfa77a4c6c6b1a71d29412c1d1a123895a14cd078d2ac103f8e6229bcc32f26",
+        "candidate_cache": {
+          "retained_rows": 512,
+          "locus_rows": 2384,
+          "block_rows": 256,
+          "limit_bytes": 2097152,
+          "full_tile_hits": 6
+        },
+        "baseline_jar_sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+        "candidate_jar_sha256": "3044ec1aec5cfbe9cd7e82872cec1f3cb5ba2e96ac289483c874bed9e80382f1",
+        "baseline_seconds": [
+          2.6502727000042796,
+          2.883889500022633
+        ],
+        "candidate_seconds": [
+          2.802197700017132,
+          3.2267548000090756
+        ],
+        "median_speedup": 0.9179309672787862,
+        "result_and_audit_bytes_equal_across_complete_fits": true
+      },
+      {
+        "backend": "cuda",
+        "cache_mib": 2,
+        "samples": 384,
+        "trans_rows": 2384,
+        "fixed_cis": 2,
+        "selected_trans": 2,
+        "result_sha256": "05ae6ba6ca6b4b6a99e881531bef6a04d6c94bbe553ed5f6b3289729a197a33d",
+        "audit_sha256": "acc34f017f9ee94715de1d3feab0c910ce42c61c1410103a6fcfd745c7eb5928",
+        "candidate_cache": {
+          "retained_rows": 512,
+          "locus_rows": 2384,
+          "block_rows": 256,
+          "limit_bytes": 2097152,
+          "full_tile_hits": 6
+        },
+        "baseline_jar_sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+        "candidate_jar_sha256": "3044ec1aec5cfbe9cd7e82872cec1f3cb5ba2e96ac289483c874bed9e80382f1",
+        "baseline_seconds": [
+          3.0312836000230163,
+          6.050779200013494
+        ],
+        "candidate_seconds": [
+          3.2221754000056535,
+          8.783676899998682
+        ],
+        "median_speedup": 0.7564696427285909,
+        "result_and_audit_bytes_equal_across_complete_fits": true
+      }
+    ],
+    "timing_note": "Two alternating timing pairs per backend on this synthetic fixture. Other release qualification ran concurrently."
+  },
+  "previous_release_compatibility": {
+    "previous_version": "1.9.4.5",
+    "previous_sha256": "2eb3ba1e325276f998d7e55736b08a5dbee0afbe1d2e65fcf76288ab60964934",
+    "candidate_sha256": "3044ec1aec5cfbe9cd7e82872cec1f3cb5ba2e96ac289483c874bed9e80382f1",
+    "mask_sample_counts": [
+      96,
+      94
+    ],
+    "locus_rows": {
+      "cis": 37,
+      "trans": 67
+    },
+    "genotype_tile_rows": 32,
+    "case_comparisons": [
+      {
+        "policy": "refit",
+        "analysis": "cis",
+        "rows": 4,
+        "old_checkpoint_resume_unchanged": true,
+        "legacy_worker_width_change_rejected_without_mutation": true,
+        "old_null_payloads_unchanged": true,
+        "fresh_serial_parallel_streaming_outputs_byte_exact": true,
+        "observed_full_tile_worker_limits": {
+          "serial": 1,
+          "parallel": 4,
+          "streaming": 4
+        },
+        "csv_sha256": "3c0e906abd3391cbd822fe6d9c1108e6b358b47701a92e27be6a9cc19320402b",
+        "audit_sha256": "c6b6960cc544a210743ec36e3f4cccb605b61ee31fb750d92540862be2dc5b16"
+      },
+      {
+        "policy": "refit",
+        "analysis": "trans",
+        "rows": 2,
+        "old_checkpoint_resume_unchanged": true,
+        "legacy_worker_width_change_rejected_without_mutation": true,
+        "old_null_payloads_unchanged": true,
+        "fresh_serial_parallel_streaming_outputs_byte_exact": true,
+        "observed_full_tile_worker_limits": {
+          "serial": 1,
+          "parallel": 4,
+          "streaming": 4
+        },
+        "csv_sha256": "ecac777d327e84ba3e73341c371f1cf2f09ee2d702836f7c24c1a3008be9ffa1",
+        "audit_sha256": "6a53017b6f123021db32c52b4acc56d53fb4a437a8697447656622934d7a150a"
+      },
+      {
+        "policy": "fixed",
+        "analysis": "cis",
+        "rows": 4,
+        "old_checkpoint_resume_unchanged": true,
+        "legacy_worker_width_change_rejected_without_mutation": true,
+        "old_null_payloads_unchanged": true,
+        "fresh_serial_parallel_streaming_outputs_byte_exact": true,
+        "observed_full_tile_worker_limits": {
+          "serial": 1,
+          "parallel": 4,
+          "streaming": 4
+        },
+        "csv_sha256": "e215971d160a20a7847744b92be9e4aedf5225fc1f76805c294c7e77d8531b31",
+        "audit_sha256": "59264fc1872b6997df76546486e38e4d3e94238d6c84c6ffe1ca382fd8a6a3b5"
+      },
+      {
+        "policy": "fixed",
+        "analysis": "trans",
+        "rows": 2,
+        "old_checkpoint_resume_unchanged": true,
+        "legacy_worker_width_change_rejected_without_mutation": true,
+        "old_null_payloads_unchanged": true,
+        "fresh_serial_parallel_streaming_outputs_byte_exact": true,
+        "observed_full_tile_worker_limits": {
+          "serial": 1,
+          "parallel": 4,
+          "streaming": 4
+        },
+        "csv_sha256": "a7ce6e1ca39ee17e9402d708646e2d21e2e8a3f55c7de7dbaf8508f2cec36a39",
+        "audit_sha256": "fb25f96d10e24699b39bd6a40984e8638b721fa0c9bab8f754f542d7e33dcaec"
+      }
+    ],
+    "dense_r_gls_reference": {
+      "r_version": "Rscript (R) version 4.6.1 (2026-06-24)",
+      "comparisons": 54,
+      "max_absolute_difference": 1.13686837721616e-13,
+      "tolerance": 2e-07,
+      "table_sha256": "7d6f2859c5ba709e2940ed3e396182ded6bff6b50e74075d96328c4ad26c3603"
+    }
+  },
+  "metadata_ci": {
+    "pages build and deployment": {
+      "id": 49364083817,
+      "head_sha": "7bd3ec27d8663068dce92703312c557775345402",
+      "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/49364083817",
+      "conclusion": "success"
+    },
+    "Tests": {
+      "id": 49364085908,
+      "head_sha": "7bd3ec27d8663068dce92703312c557775345402",
+      "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/49364085908",
+      "conclusion": "success"
+    }
+  },
+  "pages_files": {
+    "index.html": "1cd4bb866d8e04cd1bb746a6b83048b185ace85805c431a3a729bc65a36a95fe",
+    "updates.html": "9c41159f9bbbed1dbfa5a7de7639473cc4d459ab39afae8f72e33282163c75ca",
+    "site.js": "594a25a717db4b1ed1c87f74dda89919742aea9cd0c3928306201faa72bae5d0",
+    "site.css": "1af12a35a9f138116433ccb989fc3893993cf8f6682a9e9c374e3261e23306e3"
+  },
+  "cleanup": {
+    "removed_files": 2833.0,
+    "removed_logical_bytes": 240778430.0,
+    "protected_files": 13
+  },
+  "limitations": [
+    "Selection P values are nominal. Whole-cohort calibration and throughput have not been established.",
+    "Native execution was checked on the recorded Windows hardware. The paired cache comparisons establish result equivalence and observed tile reuse. Elapsed times are host-specific."
+  ],
+  "conditional_skat_scalar_reference_tests": [
+    "cpuConditionalProducts",
+    "cudaConditionalProducts",
+    "openClConditionalProducts"
+  ]
+}
