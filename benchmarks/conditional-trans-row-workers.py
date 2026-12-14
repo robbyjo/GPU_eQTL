@@ -61,7 +61,7 @@ def generate(stage, copies, rows):
     return len(ids)
 
 
-def fit(command, stage, label, width, mode, env):
+def fit(command, stage, label, width, mode, env, *, rotation_cache=None):
     output = stage / (label + ".csv")
     args = [*command, "--threads", str(width), "--output", str(output),
             "--mixed-null-cache-dir", str(stage / ("null-" + label)), *mode]
@@ -74,6 +74,12 @@ def fit(command, stage, label, width, mode, env):
     limits = re.findall(r"^Conditional genotype tile row-worker limit: (\d+)\s*$", log, re.MULTILINE)
     if len(limits) != 1:
         raise RuntimeError("The benchmark needs a build that reports the conditional row-worker limit")
+    if rotation_cache is not None:
+        profiles = re.findall(r"^Conditional trans rotation cache: retained_rows=(\d+) locus_rows=(\d+) block_rows=(\d+) limit_bytes=(\d+) full_tile_hits=(\d+)\s*$", log, re.MULTILINE)
+        if len(profiles) != 1:
+            raise RuntimeError("Candidate must report its trans rotation cache under --profile")
+        keys = ("retained_rows", "locus_rows", "block_rows", "limit_bytes", "full_tile_hits")
+        rotation_cache.update(zip(keys, map(int, profiles[0])))
     limit = int(limits[0])
     if not 1 <= limit <= width or (width > 1 and limit == 1):
         raise RuntimeError(f"Requested {width} row workers but the run reports a limit of {limit}")
@@ -84,6 +90,20 @@ def fit(command, stage, label, width, mode, env):
         raise RuntimeError(f"Unsuccessful {label} analysis")
     hashes = tuple(hashlib.sha256(path.read_bytes()).hexdigest() for path in (output, audit))
     return output, rows[0], hashes, seconds, limit
+
+
+def analysis_command(stage, java, entry, processors, backend):
+    return [java, "-Xmx2g", f"-XX:ActiveProcessorCount={processors}", "-Deqtl.cpu.blas=openblas",
+              "-Deqtl.cpu.threads=2", *entry, "--analysis", "eqtl", "--backend", backend, "--precision", "fp64",
+              "--genotype", str(stage / "dosages.csv"), "--expression", str(stage / "expression.csv"),
+              "--covariates", str(stage / "covariates.csv"), "--genotype-id-column", "ID",
+              "--expression-id-column", "ID", "--fixed-covariates", ",".join(COVARIATES),
+              "--pedigree", str(stage / "pedigree.tsv"), "--mixed-model", "score",
+              "--mixed-null-fitter", "pedigree-block", "--residual-group-column", "Group",
+              "--pedigree-group", "FHS", "--trait-missing", "pattern", "--predictor-missing", "error",
+              "--reml-max-iterations", "1000", "--trait-positions", str(stage / "positions.tsv"),
+              "--mixed-cis-window", "100", "--conditional-backward", "final", "--conditional-p", "5e-8",
+              "--conditional-covariance", "fixed-null", "--genotype-block-rows", "256", "--cache-dir", str(stage / "cache")]
 
 
 def main():
@@ -104,17 +124,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="gpu-eqtl-synthetic-") as temp:
         stage = Path(temp)
         samples = generate(stage, args.copies, args.rows)
-        common = [args.java, "-Xmx2g", f"-XX:ActiveProcessorCount={args.workers}", "-Deqtl.cpu.blas=openblas",
-                  "-Deqtl.cpu.threads=2", *entry, "--analysis", "eqtl", "--backend", "cpu", "--precision", "fp64",
-                  "--genotype", str(stage / "dosages.csv"), "--expression", str(stage / "expression.csv"),
-                  "--covariates", str(stage / "covariates.csv"), "--genotype-id-column", "ID",
-                  "--expression-id-column", "ID", "--fixed-covariates", ",".join(COVARIATES),
-                  "--pedigree", str(stage / "pedigree.tsv"), "--mixed-model", "score",
-                  "--mixed-null-fitter", "pedigree-block", "--residual-group-column", "Group",
-                  "--pedigree-group", "FHS", "--trait-missing", "pattern", "--predictor-missing", "error",
-                  "--reml-max-iterations", "1000", "--trait-positions", str(stage / "positions.tsv"),
-                  "--mixed-cis-window", "100", "--conditional-backward", "final", "--conditional-p", "5e-8",
-                  "--conditional-covariance", "fixed-null", "--genotype-block-rows", "256", "--cache-dir", str(stage / "cache")]
+        common = analysis_command(stage, args.java, entry, args.workers, "cpu")
         cis, first, _, _, _ = fit(common, stage, "cis", 1, ["--conditional-cis"], env)
         mode = ["--conditional-trans", "--cis-conditioning", "unique", "--conditional-cis-results", str(cis)]
         order = [1, args.workers]

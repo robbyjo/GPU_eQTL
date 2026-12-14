@@ -88,3 +88,17 @@ runs. The reported limit is a cap. Smaller tiles can use fewer workers, and
 the benchmark does not sample simultaneous thread occupancy.
 The selected variants and full audit must match byte for byte on every run.
 Use `--copies 8 --rows 3072 --pairs 4` for a smaller dataset.
+
+## Conditional rotation cache
+
+Run `python benchmarks/conditional-rotation-cache.py BASELINE.jar CANDIDATE.jar`
+to compare complete FP64 conditional trans fits. Both packages must support the
+conditional row-worker diagnostic introduced in v1.9.4.5. The default fixture has
+2,304 synthetic samples, 6,128 trans predictors and 34 and 73 MiB cache budgets.
+Each comparison warms both packages, alternates the fit order over three timed
+pairs and requires identical signal tables and audits. Both timings enable profiling.
+The candidate must report its retained rotation rows and full-width cache hits.
+For partial budgets the harness checks that at least one full tile was served
+more than once. The JSON records these counts and both package SHA-256 digests.
+Supply `--backend cuda`
+or `--backend opencl` to run on that backend. Use `--help` for other sizes and budgets.

@@ -137,9 +137,11 @@ final class QPooledConditionalRunner {
                             fixedAudit=cisMode+"\t"+hits.length+"\t"+(geometry.p-originalRank)+"\t"+String.join(";",fixed);
                         }
                         int sampleCount=geometry.n;
-                        Locus locus=new CachedLocus(raw,rows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,config.getConditionalCacheBytes(),workers);
+                        CachedLocus locus=new CachedLocus(raw,rows,ids,mask,geometry,config.getPredictorMissingPolicy(),block,config.getConditionalCacheBytes(),workers);
                         Selection selection=select(config,trait,geometry,y,locus,pool,nulls,covarianceFit);
                         double[][] joint=jointEffects(geometry,y,locus,selection);
+                        if(config.getProfile())System.out.println("Conditional "+(trans?"trans":"cis")+" rotation cache: retained_rows="+locus.cached.length
+                            +" locus_rows="+locus.size()+" block_rows="+block+" limit_bytes="+locus.payloadBudget+" full_tile_hits="+locus.fullTileHits);
                         rowsToWrite=(w,covariance)->{
                             for(int k=0;k<selection.finalTests.size();k++) {
                                 Hit hit=selection.finalTests.get(k);var a=hit.association;var fit=hit.fit;
@@ -547,15 +549,23 @@ final class QPooledConditionalRunner {
         double[][] rotated=geometry.rotateRows(centered);
         return new Locus(){public int size(){return ids.length;}public String id(int i){return ids[i];}public double[] raw(int i){return centered[i].clone();}public double[][] rotated(int first,int count){return Arrays.copyOfRange(rotated,first,first+count);}};
     }
-    private static final class CachedLocus implements Locus {
+    static final class CachedLocus implements Locus {
         final QRawMatrixCache source;final int[] rows,mask;final String[] ids;final QPooledPedigreeModel.Geometry geometry;final QMissingValuePolicy policy;
         final double[][] cached;final int block;final QConditionalRowWorkers workers;
+        final long payloadBudget;
+        private long fullTileHits;
         CachedLocus(QRawMatrixCache source,int[] rows,String[] allIds,int[] mask,QPooledPedigreeModel.Geometry geometry,QMissingValuePolicy policy,int block,long budget,QConditionalRowWorkers workers)throws Exception {
             this.workers=workers;
             this.source=source;this.rows=rows;this.mask=mask;this.geometry=geometry;this.policy=policy;this.block=block;ids=allIds;
-            long bytes=Math.multiplyExact(Math.multiplyExact((long)rows.length,mask.length),8);
-            cached=bytes<=Math.min(budget,Runtime.getRuntime().maxMemory()/4)?new double[rows.length][]:null;
-            if(cached!=null)for(int first=0;first<rows.length;first+=block){double[][] tile=load(first,Math.min(block,rows.length-first));System.arraycopy(tile,0,cached,first,tile.length);}
+            payloadBudget = Math.min(budget, Runtime.getRuntime().maxMemory() / 4);
+            long rowBytes = (long) Double.BYTES * mask.length;
+            int cacheRows = rowBytes == 0 ? rows.length : (int) Math.min(rows.length, payloadBudget / rowBytes);
+            if (cacheRows < rows.length) cacheRows -= cacheRows % block;
+            cached = new double[cacheRows][];
+            for (int first = 0; first < cacheRows; first += block) {
+                double[][] tile = load(first, Math.min(block, cacheRows - first));
+                System.arraycopy(tile, 0, cached, first, tile.length);
+            }
         }
         public int size(){return rows.length;}public String id(int i){return ids[rows[i]];}
         public int blockRows(){return block;}
@@ -567,7 +577,15 @@ final class QPooledConditionalRunner {
             for (int j=0;j<values.length;j++) values[j]=prepare(values[j],policy);
             return values;
         }
-        public double[][] rotated(int first,int count)throws Exception{return cached==null?load(first,count):Arrays.copyOfRange(cached,first,first+count);}
+        public double[][] rotated(int first, int count) throws Exception {
+            // A partial cache must reproduce the uncached call's native BLAS tile shape.
+            boolean originalTile = first % block == 0 && count == block;
+            if (first + count <= cached.length && (cached.length == rows.length || originalTile)) {
+                if (originalTile) fullTileHits++;
+                return Arrays.copyOfRange(cached, first, first + count);
+            }
+            return load(first, count);
+        }
         private double[][] load(int first,int count)throws Exception {
             double[][] values=source.readRows(Arrays.copyOfRange(rows,first,first+count),mask).values();
             workers.forEach(values.length, j -> values[j]=prepare(values[j],policy));
