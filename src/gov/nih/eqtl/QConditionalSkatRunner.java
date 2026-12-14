@@ -17,6 +17,12 @@ import java.util.stream.IntStream;
 final class QConditionalSkatRunner {
     private QConditionalSkatRunner() {}
 
+    static Path checkpointDirectory(QeQTLAnalysisConfig c) {
+        String name=c.getCheckpointDirectory();
+        return Path.of(name==null ? c.getOutputFilename()+".conditional-skat-checkpoint" : name)
+            .toAbsolutePath().normalize();
+    }
+
     private static QPooledScoreRunner.CisIndex positions(QeQTLAnalysisConfig c) throws IOException {
         return new QPooledScoreRunner.CisIndex(Path.of(c.getTraitPositionsFilename()),new String[0],
             Long.parseLong(c.get("mixed_cis_window")));
@@ -66,8 +72,7 @@ final class QConditionalSkatRunner {
         audit=audit.toAbsolutePath().normalize();
         if (audit.equals(output) || (Files.exists(audit) && Files.exists(output) && Files.isSameFile(audit,output)))
             throw new IllegalArgumentException("Conditional SKAT output and audit must differ");
-        Path checkpoint=(c.getCheckpointDirectory()==null ? Path.of(output+".conditional-skat-checkpoint")
-            : Path.of(c.getCheckpointDirectory())).toAbsolutePath().normalize();
+        Path checkpoint=checkpointDirectory(c);
         Path cache=c.getCacheDirectory()==null ? Path.of(output+".pooled-cache") : Path.of(c.getCacheDirectory());
         Path nulls=c.getMixedNullCacheDirectory()==null ? cache.resolve("pooled-nulls") : Path.of(c.getMixedNullCacheDirectory());
         Path owner=Path.of(checkpoint+".owner.lock");
@@ -77,7 +82,7 @@ final class QConditionalSkatRunner {
              var pool=new GpuContextPool(contexts);
              var ops=new QSetMatrixOperations(contexts,"cpu".equals(c.get("residualization")));
              var algebra=SpectralLinearAlgebra.open()) {
-            String execution="conditional-window-skat-v1;"+c.getSkatConditioning()+";"+sets.signature()+";"
+            String execution="conditional-window-skat-v2;"+c.getSkatConditioning()+";"+sets.signature()+";"
                 +model.engine()+";"+ops.executionSignature()+";"+algebra.identity();
             String signature=inputs.signature(c,traitColumns,execution,checkpoint);
             try (var results=QPooledResultCheckpoint.open(checkpoint,signature,parts,c.getResume());

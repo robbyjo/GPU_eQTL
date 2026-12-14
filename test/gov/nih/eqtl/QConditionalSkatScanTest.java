@@ -14,6 +14,15 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class QConditionalSkatScanTest {
+    @Test void boundsAlignedReadsAndIncludesSelectedDosagesInTheNextWindowBudget() {
+        long budget = 1L << 20;
+        assertEquals(2, QConditionalSkatData.rawBatchRows(50_000, budget));
+        assertEquals(1, QConditionalSkatData.rawBatchRows(500_000, budget));
+        assertTrue(QConditionalSkatSelection.workspaceBytes(10, 100, 0, false) < budget);
+        assertTrue(QConditionalSkatSelection.workspaceBytes(10, 100, 2_000, false) > budget);
+        assertTrue(QConditionalSkatSelection.workspaceBytes(150, 10, 0, true) > budget);
+    }
+
     @Test void classifyPhysicalWindowsEvenWhenTheFlankHasNoVariants(@TempDir Path dir) throws Exception {
         Path path = dir.resolve("dosages.csv");
         Files.writeString(path, "ID,A,B,C\nchr1:2600:A:G,0,0,1\n2:501:A:C,0,1,0\n");

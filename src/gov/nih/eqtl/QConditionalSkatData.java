@@ -121,6 +121,12 @@ final class QConditionalSkatData {
         this.budget = Math.min(budget, Runtime.getRuntime().maxMemory()/8);
     }
 
+    // Raw blocks use every aligned participant, even for a sparse observed trait mask.
+    static int rawBatchRows(int alignedSamples, long byteBudget) {
+        long rowBytes = 32L + Double.BYTES * (long) alignedSamples;
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(1L, byteBudget / rowBytes));
+    }
+
     List<Flank> prepare(List<Window> windows, Set<String> selected) throws IOException {
         Map<Allele, Row> tile = new HashMap<>();
         Map<Integer, List<Allele>> missing = new TreeMap<>();
@@ -139,14 +145,20 @@ final class QConditionalSkatData {
         }
         if (!missing.isEmpty()) {
             int[] ids = missing.keySet().stream().mapToInt(Integer::intValue).toArray();
-            var block = raw.readRows(ids, columns);
-            for (int i = 0; i < ids.length; i++) {
-                for (Allele allele : missing.get(ids[i])) {
-                    if (!block.rowIds()[i].equals(allele.id)) throw new IOException("Raw row identity changed for " + allele.id);
-                    Row row = row(block.values()[i], allele);
-                    tile.put(allele, row);
-                    remember(allele, row);
+            int batch = rawBatchRows(columns.length, Math.min(32L << 20, Runtime.getRuntime().maxMemory() / 48));
+            for (int start = 0; start < ids.length;) {
+                int count = Math.min(batch, ids.length - start);
+                var batchIds = count == ids.length ? ids : Arrays.copyOfRange(ids, start, start + count);
+                var block = raw.readRows(batchIds, columns);
+                for (int i = 0; i < count; i++) {
+                    for (Allele allele : missing.get(batchIds[i])) {
+                        if (!block.rowIds()[i].equals(allele.id)) throw new IOException("Raw row identity changed for " + allele.id);
+                        Row row = row(block.values()[i], allele);
+                        tile.put(allele, row);
+                        remember(allele, row);
+                    }
                 }
+                start += count;
             }
         }
         List<Flank> result = new ArrayList<>(windows.size());

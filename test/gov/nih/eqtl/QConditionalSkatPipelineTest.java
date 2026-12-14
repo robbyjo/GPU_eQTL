@@ -115,6 +115,48 @@ class QConditionalSkatPipelineTest {
         }
     }
 
+    @Test void protectsConditionalCheckpointFromReportDestinations(@TempDir Path dir) throws Exception {
+        fixture(dir);
+        Path state=dir.resolve("checkpoint");
+        for (Path conflict:List.of(state.resolve("manifest.properties"),state.resolve("audit/trait-digests.bin"),
+                Path.of(state+".owner.lock"),Path.of(state+".uncommitted/audit/retained-part"))) {
+            var args=options(dir,"out.csv");
+            condition(args,dir,false);
+            args.addAll(List.of("--checkpoint-dir",state.toString(),"--set-audit-output",conflict.toString()));
+            var failure=assertThrows(IllegalArgumentException.class,()->execute(args));
+            assertTrue(failure.getMessage().contains("overlaps conditional SKAT checkpoint"),failure::getMessage);
+            assertFalse(Files.exists(state));
+            assertFalse(Files.exists(conflict));
+            assertFalse(Files.exists(dir.resolve("out.csv.missingness.tsv")));
+        }
+    }
+
+    @Test void resumesEitherHalfOfConditionalSkatPair(@TempDir Path dir) throws Exception {
+        fixture(dir);
+        var args=options(dir,"replay.csv");
+        condition(args,dir,true);
+        execute(args);
+        Path out=dir.resolve("replay.csv"),audit=Path.of(out+".sets.tsv");
+        byte[] rows=Files.readAllBytes(out),log=Files.readAllBytes(audit);
+        assertTrue(Files.readAllLines(out).size()>1);
+        Path cp=Path.of(out+".conditional-skat-checkpoint"),prior=dir.resolve("original-pair");
+        String signature=QAnalysisCheckpoint.storedSignature(cp);
+        Files.move(cp,prior);
+        try (var empty=QPooledResultCheckpoint.open(cp,signature,1,false)) {
+            assertFalse(empty.isComplete(0));
+        }
+        Files.move(prior.resolve("audit"),cp.resolve("audit"));
+        args.add("--resume");
+        execute(args);
+        assertArrayEquals(rows,Files.readAllBytes(out));
+        assertArrayEquals(log,Files.readAllBytes(audit));
+
+        Files.move(cp.resolve("audit"),dir.resolve("completed-audit"));
+        execute(args);
+        assertArrayEquals(rows,Files.readAllBytes(out));
+        assertArrayEquals(log,Files.readAllBytes(audit));
+    }
+
     @Test void signedPartnerRejectsChangedReplay(@TempDir Path dir) throws Exception {
         try (var cp=QPooledResultCheckpoint.open(dir.resolve("result"),"fixture",1,false)) {
             cp.writeBlock(0,w->w.write("selected\n"));

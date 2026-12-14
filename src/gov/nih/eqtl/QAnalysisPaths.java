@@ -42,6 +42,19 @@ final class QAnalysisPaths {
             }
         }
         if (config.getProfileOutputFilename() != null) outputs.add(Path.of(config.getProfileOutputFilename()));
+        if (output != null && config.isConditionalSelection()
+                && config.getAnalysisMethod() == gov.nih.eqtl.settest.QSetTestMethod.SKAT) {
+            Path checkpoint = QConditionalSkatRunner.checkpointDirectory(config);
+            Path state = checkpoint.toFile().getCanonicalFile().toPath();
+            Path retained = Path.of(checkpoint + ".uncommitted").toFile().getCanonicalFile().toPath();
+            Path owner = Path.of(checkpoint + ".owner.lock").toFile().getCanonicalFile().toPath();
+            for (Path destination : outputs) {
+                Path path = destination.toFile().getCanonicalFile().toPath();
+                if (path.startsWith(state) || path.startsWith(retained) || path.equals(owner))
+                    throw new IllegalArgumentException("Analysis output " + destination
+                        + " overlaps conditional SKAT checkpoint " + checkpoint);
+            }
+        }
         for (Path destination : outputs) {
             Path canonical = destination.toFile().getCanonicalFile().toPath();
             for (int i = 0; i < protectedPaths.size(); i++) {

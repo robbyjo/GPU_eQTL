@@ -43,18 +43,23 @@ final class QConditionalSkatNull {
         if (mode.equals("kernel")) return new QConditionalSkatNull(baseline,new QConditionalSkatKernel(baseline,y,selected),0,true);
         var geometry=baseline.geometry;
         List<double[]> rows=new ArrayList<>();
-        if (mode.equals("burden")) {
+        boolean burdenMode=mode.equals("burden");
+        long originalColumns=selected.size();
+        if (burdenMode) {
             for (Window window:selected) {
                 double[] burden=new double[geometry.n];
+                double weightScale=Arrays.stream(window.weights).max().orElseThrow();
                 for (int j=0;j<window.dosages.length;j++) {
                     double[] row=window.dosages[j];
                     if (row.length!=geometry.n) throw new IllegalArgumentException("Invalid conditioning dosage length");
-                    for (int i=0;i<row.length;i++) burden[i]=Math.fma(window.weights[j],row[i],burden[i]);
+                    double weight=window.weights[j]/weightScale;
+                    for (int i=0;i<row.length;i++) burden[i]=Math.fma(weight,row[i],burden[i]);
                 }
                 rows.add(burden);
             }
         } else if (mode.equals("svd")) {
             // Exact repeated dosage columns contribute sqrt(multiplicity) copies of their direction to the SVD.
+            originalColumns=selected.stream().mapToLong(w -> w.dosages.length).sum();
             Map<Pattern,Double> patterns=new LinkedHashMap<>();
             for (Window window:selected) for (double[] row:window.dosages) patterns.merge(new Pattern(row),1.0,Math::hypot);
             rows.addAll(scaledRows(patterns));
@@ -64,12 +69,20 @@ final class QConditionalSkatNull {
         double[][] rotated=geometry.rotateRows(rows.toArray(double[][]::new));
         double[] matrix=new double[Math.multiplyExact(n,m)];
         for (int j=0;j<m;j++) {
-            project(geometry,rotated[j]);
-            for (int i=0;i<n;i++) matrix[i*m+j]=rotated[j][i];
+            double[] column=rotated[j];
+            project(geometry,column);
+            // A burden is one fixed covariate. Its units must not determine the rank of another window.
+            if (burdenMode) {
+                double norm=0;
+                for (double value:column) norm=Math.hypot(norm,value);
+                if (norm>0) for (int i=0;i<n;i++) column[i]/=norm;
+            }
+            for (int i=0;i<n;i++) matrix[i*m+j]=column[i];
         }
         try (var algebra=SpectralLinearAlgebra.open()) {
             var svd=algebra.thinSvd(matrix,n,m);
-            double tolerance=Math.ulp(1.0)*Math.max(n,m)*svd.values()[0];
+            // Exact repeated columns change matrix width even when their singular spectrum is compressed.
+            double tolerance=Math.ulp(1.0)*Math.max(n,originalColumns)*svd.values()[0];
             int rank=0;
             for (double value:svd.values()) {
                 if (!Double.isFinite(value)) throw new ArithmeticException("Nonfinite conditioning singular value");

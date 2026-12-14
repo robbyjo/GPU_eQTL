@@ -77,6 +77,13 @@ final class QConditionalSkatSelection {
 
     private record Hit(Flank flank, Test test) {}
 
+    // Include dense dosages already retained for refitting and the current masked window.
+    static double workspaceBytes(long rows, int observed, int retained, boolean scoring) {
+        double resident = (32.0 + Double.BYTES * (double) observed) * retained;
+        double prepare = (128.0 + 64.0 * observed) * rows;
+        return resident + prepare + (scoring ? 64.0 * rows * rows : 0.0);
+    }
+
     private final class Scan {
         final String trait, maskHash, mode;
         final double ceiling;
@@ -111,6 +118,9 @@ final class QConditionalSkatSelection {
         }
 
         void seed(QVariantSetTable.SetDefinition set) throws IOException {
+            if (workspaceBytes(set.entries().size(), y.length, selectedIds.size(), false) > workBudget)
+                throw new IllegalArgumentException("Prespecified conditional SKAT window " + set.id()
+                    + " exceeds the heap workspace budget; increase -Xmx or narrow the conditioning panel");
             var window = new Window(-1, set, List.of());
             Flank flank = data.prepare(List.of(window), selectedIds).get(0);
             if (flank.shared().isEmpty() && flank.added().isEmpty())
@@ -182,7 +192,7 @@ final class QConditionalSkatSelection {
                     if (selectedWindows.contains(w.set().id())) { offset++; continue; }
                     long proposed = rows + w.set().entries().size();
                     // Include raw, transformed, rotation/projection buffers and square score/eigen work.
-                    double bytes = 128.0*proposed + 64.0*proposed*fit.response().length + 64.0*proposed*proposed;
+                    double bytes = workspaceBytes(proposed, y.length, selectedIds.size(), true);
                     if (bytes > workBudget) {
                         if (!tile.isEmpty()) break;
                         throw new IllegalArgumentException("Conditional SKAT window " + w.set().id()
