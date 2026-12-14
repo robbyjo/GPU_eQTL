@@ -61,6 +61,9 @@ public final class QSetScoreDistribution {
             k++;
         }
     }
+    /** Numerical rank of the projected, weighted set kernel. */
+    public int rank() { return lambda.length; }
+
     public Result skat(double[] scores) {
         validateScores(scores);
         double q = 0; for (double u : scores) q += u*u;

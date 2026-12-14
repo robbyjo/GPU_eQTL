@@ -17,7 +17,7 @@ final class QAnalysisPaths {
         for (String name : new String[] { genotype, expression, covariates, config.get("ini.file"), config.getCohortModelFilename(),
                 config.getPedigreeFilename(), config.getRelationshipMatrixFilename(), config.getRegionsFilename(),
                 config.getVariantSetsFilename(), config.getTraitPositionsFilename(), config.getConditionalTraitsFilename(),
-                config.getConditionalCisResultsFilename(), config.getConditionalCisAuditFilename() }) {
+                config.getConditionalCisResultsFilename(), config.getConditionalCisAuditFilename(), config.getSkatConditioningWindowsFilename() }) {
             if (name != null) protectedPaths.add(Path.of(name));
         }
         if (index != null) protectedPaths.add(index);

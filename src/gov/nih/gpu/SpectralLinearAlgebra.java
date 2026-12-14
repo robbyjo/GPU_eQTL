@@ -3,6 +3,9 @@ package gov.nih.gpu;
 
 /** CPU geometry for explicitly selected Gaussian spectral null fits. Row-major FP64. */
 public interface SpectralLinearAlgebra extends AutoCloseable {
+    record ThinSvd(double[] values, double[] left) { }
+    /** Direct thin SVD, left vectors in row-major order, singular values descending. */
+    ThinSvd thinSvd(double[] matrix, int rows, int columns);
     record Eigen(double[] values, double[] vectors) { }
     record QrProjection(double[] residual, double[] orthonormalColumns, double[] upper) { }
     static SpectralLinearAlgebra open() {

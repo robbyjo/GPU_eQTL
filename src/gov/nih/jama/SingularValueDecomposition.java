@@ -164,6 +164,16 @@ public class SingularValueDecomposition {
 		
 	}
 
+    /** Direct bidiagonal SVD for rank decisions; rows >= columns, without normal equations. */
+    public static SingularValueDecomposition directTall(double[][] matrix, boolean left, boolean right) {
+        if (matrix.length < matrix[0].length) throw new IllegalArgumentException("Direct SVD requires rows >= columns");
+        var result = new SingularValueDecomposition();
+        result.computeSVD(matrix, left, right);
+        return result;
+    }
+
+    private SingularValueDecomposition() { }
+
 	private void computeSVD(double[][] arg, boolean wantu, boolean wantv)
 	{
 		// Derived from LINPACK code.

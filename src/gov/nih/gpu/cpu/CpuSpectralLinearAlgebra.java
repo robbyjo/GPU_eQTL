@@ -61,6 +61,28 @@ public final class CpuSpectralLinearAlgebra implements SpectralLinearAlgebra {
         }
         return b;
     }
+    public ThinSvd thinSvd(double[] matrix, int rows, int columns) {
+        if (rows<1 || columns<1 || matrix.length!=Math.multiplyExact(rows,columns))
+            throw new IllegalArgumentException("Invalid thin SVD dimensions");
+        int rank=Math.min(rows,columns);
+        double[] left=new double[Math.multiplyExact(rows,rank)];
+        if (nativeBlas) {
+            double[] values=new double[rank];
+            require(LAPACKE_dgesvd(101,(byte)'S',(byte)'N',rows,columns,matrix.clone(),columns,
+                values,left,rank,new double[1],1,new double[rank]),"Conditional dosage SVD");
+            return new ThinSvd(values,left);
+        }
+        boolean transpose=rows<columns;
+        double[][] tall=new double[Math.max(rows,columns)][rank];
+        for(int i=0;i<rows;i++)for(int j=0;j<columns;j++) {
+            if(transpose)tall[j][i]=matrix[i*columns+j];else tall[i][j]=matrix[i*columns+j];
+        }
+        var svd=gov.nih.jama.SingularValueDecomposition.directTall(tall,!transpose,transpose);
+        double[][] vectors=transpose?svd.getVArray():svd.getUArray();
+        for(int i=0;i<rows;i++)System.arraycopy(vectors[i],0,left,i*rank,rank);
+        return new ThinSvd(svd.getSingularValues(),left);
+    }
+
     public Eigen eigen(double[] matrix,int n) {
         return eigen(matrix,n,true);
     }

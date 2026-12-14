@@ -1071,16 +1071,18 @@ public class QeQTLAnalysis implements IJobOwner
 			if (windowOptionsPresent) {
 				int scanRows = config.getGenotypeBlockRows() > 0
 					? config.getGenotypeBlockRows() : 1024;
-				setDefinitions = QVariantSetTable.fromSlidingWindows(unfilledPredictorSource,
-					predictorColumnOrder, windowSize, windowStride, scanRows);
+				if (config.isConditionalSelection() && unfilledPredictorSource instanceof QRawMatrixCache indexed)
+					setDefinitions = QVariantSetTable.fromIndexedSlidingWindows(indexed, windowSize, windowStride);
+				else
+					setDefinitions = QVariantSetTable.fromSlidingWindows(unfilledPredictorSource,
+						predictorColumnOrder, windowSize, windowStride, scanRows);
 				System.out.println("Set definitions: " + setDefinitions.sets().size()
 					+ " nonempty automatic sliding windows; size=" + windowSize
 					+ " bp, stride=" + windowStride + " bp, one-based grid anchored at 1");
 			} else if (explicitSetPath != null) {
 				setDefinitions = QVariantSetTable.load(explicitSetPath);
 			} else if (variantSource != null && variantSource.regions() != null) {
-				setDefinitions = QVariantSetTable.fromVariantQc(variantQcOutput,
-					variantSource.regions().setIds());
+				setDefinitions = QVariantSetTable.fromIndexedRegions(variantQcOutput, variantSource.regions());
 				System.out.println("Set definitions: exact ALT-effect memberships adapted from aligned VCF/BCF region QC");
 			} else {
 				throw new IllegalArgumentException("--variant-sets or --window-size is required for --analysis "
@@ -1096,12 +1098,19 @@ public class QeQTLAnalysis implements IJobOwner
 			if (config.getMixedNullFitter().equals("pedigree-block")) {
 				var pooled = QPooledPedigreeModel.create(config, setDesign, covariates, retainedCovariateRows, canonicalSampleIds);
 				if (config.getValidateOnly()) {
-					QPooledScoreRunner.validate(config, pooled, unfilledPredictorSource, predictorColumnOrder,
-						expressionSource, alignment.expressionColumnOrder(), dosageSuffix);
+					if (config.isConditionalSelection())
+						QConditionalSkatRunner.validate(config, pooled, setDefinitions, expressionSource, alignment.expressionColumnOrder());
+					else
+						QPooledScoreRunner.validate(config, pooled, unfilledPredictorSource, predictorColumnOrder,
+							expressionSource, alignment.expressionColumnOrder(), dosageSuffix);
 				} else {
-					QPooledSkatRunner.run(mixedRunConfig, pooled, setDefinitions, unfilledPredictorSource, predictorColumnOrder,
-						expressionSource, alignment.expressionColumnOrder(), mContexts,
-						QPooledResultCheckpoint.InputIdentity.of(variantSource,alignment,predictorColumnOrder));
+					var inputs = QPooledResultCheckpoint.InputIdentity.of(variantSource, alignment, predictorColumnOrder);
+					if (config.isConditionalSelection())
+						QConditionalSkatRunner.run(mixedRunConfig, pooled, setDefinitions, unfilledPredictorSource,
+							predictorColumnOrder, expressionSource, alignment.expressionColumnOrder(), mContexts, inputs);
+					else
+						QPooledSkatRunner.run(mixedRunConfig, pooled, setDefinitions, unfilledPredictorSource,
+							predictorColumnOrder, expressionSource, alignment.expressionColumnOrder(), mContexts, inputs);
 				}
 				return;
 			}

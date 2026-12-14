@@ -292,11 +292,14 @@ class QConditionalTransTest {
             assertEquals(133,row[header.indexOf("FixedCisVariants")].split(";").length);
         }
     }
-    @Test void pooledSkatAndConditionalSelectionRequireSeparateRuns(@TempDir Path root)throws Exception {
+    @Test void pooledSkatAcceptsWindowSelectionAndRejectsMarginalSnpConditioning(@TempDir Path root)throws Exception {
         var config=fixture(root);config.set("analysis","skat");config.set("pooled_skat_maf_cutoffs","0.01");
+        config.requireSupportedAnalysisModel();
+        config.set("cis_conditioning","all");
         assertThrows(IllegalArgumentException.class,config::requireSupportedAnalysisModel);
+        config=fixture(root);config.set("analysis","skat");config.set("pooled_skat_maf_cutoffs","0.01");
         config.set("conditional_trans","false");config.set("conditional_cis","true");
-        assertThrows(IllegalArgumentException.class,config::requireSupportedAnalysisModel);
+        config.requireSupportedAnalysisModel();
     }
     @Test void incompatibleOptionsAndUnfinishedOnDemandCisFail(@TempDir Path root)throws Exception {
         var config=fixture(root);

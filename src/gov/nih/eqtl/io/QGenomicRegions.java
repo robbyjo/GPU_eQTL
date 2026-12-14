@@ -147,6 +147,17 @@ public final class QGenomicRegions {
         return queryIntervals;
     }
 
+    /** One-based inclusive intervals by set, in declaration order, before merging queries. */
+    public Map<String, List<QueryInterval>> setIntervals() {
+        Map<String, List<QueryInterval>> intervals = new LinkedHashMap<>();
+        for (Definition definition : definitions) {
+            intervals.computeIfAbsent(definition.setId(), ignored -> new ArrayList<>())
+                .add(new QueryInterval(definition.contig(), definition.start(), definition.end()));
+        }
+        intervals.replaceAll((id, value) -> List.copyOf(value));
+        return java.util.Collections.unmodifiableMap(intervals);
+    }
+
     public List<String> setIds() {
         return setIds;
     }

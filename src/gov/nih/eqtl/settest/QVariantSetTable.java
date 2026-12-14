@@ -25,8 +25,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import gov.nih.eqtl.io.QGenomicRegions;
+import gov.nih.eqtl.io.QGenomicRegions.QueryInterval;
 import gov.nih.eqtl.io.QMatrixRowSource;
 import gov.nih.eqtl.io.QMatrixRowSource.Block;
+import gov.nih.eqtl.io.QRawMatrixCache;
 
 /**
  * Deterministic explicit variant-to-set membership and effect-allele definitions.
@@ -82,11 +85,18 @@ public final class QVariantSetTable {
     private final Path source;
     private final List<SetDefinition> sets;
     private final String signature;
+    private final Map<String, List<QueryInterval>> intervals;
 
     private QVariantSetTable(Path source, List<SetDefinition> sets, String signature) {
+        this(source, sets, signature, Map.of());
+    }
+
+    private QVariantSetTable(Path source, List<SetDefinition> sets, String signature,
+            Map<String, List<QueryInterval>> intervals) {
         this.source = source;
         this.sets = List.copyOf(sets);
         this.signature = signature;
+        this.intervals = intervals;
     }
 
     public static QVariantSetTable load(Path path) throws IOException {
@@ -155,6 +165,16 @@ public final class QVariantSetTable {
     /** Adapt the aligned VCF/BCF QC region memberships to exact ALT-effect definitions. */
     public static QVariantSetTable fromVariantQc(Path path, List<String> regionSetIds)
         throws IOException {
+        return fromVariantQc(path, regionSetIds, Map.of());
+    }
+
+    /** Carries declared extents through QC, including intervals without surviving variants. */
+    public static QVariantSetTable fromIndexedRegions(Path path, QGenomicRegions regions) throws IOException {
+        return fromVariantQc(path, regions.setIds(), regions.setIntervals());
+    }
+
+    private static QVariantSetTable fromVariantQc(Path path, List<String> regionSetIds,
+            Map<String, List<QueryInterval>> intervals) throws IOException {
         if (path == null || regionSetIds == null || regionSetIds.isEmpty())
             throw new IllegalArgumentException("Variant QC and declared region-set IDs are required");
         Path normalized = path.toAbsolutePath().normalize();
@@ -200,7 +220,7 @@ public final class QVariantSetTable {
         List<SetDefinition> sets = new ArrayList<>();
         for (Map.Entry<String, List<Entry>> set : bySet.entrySet())
             sets.add(new SetDefinition(set.getKey(), set.getValue()));
-        return new QVariantSetTable(normalized, sets, signature(sets));
+        return new QVariantSetTable(normalized, sets, signature(sets), intervals);
     }
 
     /**
@@ -212,14 +232,9 @@ public final class QVariantSetTable {
         int[] columnOrder, int windowSize, int stride, int blockRows) throws IOException {
         if (source == null || columnOrder == null)
             throw new IllegalArgumentException("A variant source and aligned columns are required");
-        if (windowSize < 1 || stride < 1)
-            throw new IllegalArgumentException("Sliding-window size and stride must be positive");
-        if (stride > windowSize)
-            throw new IllegalArgumentException("Sliding-window stride must not exceed window size");
         if (blockRows < 1)
             throw new IllegalArgumentException("Sliding-window scan block size must be positive");
-
-        LinkedHashMap<String, TreeMap<Long, List<Entry>>> byContig = new LinkedHashMap<>();
+        SlidingGrid grid = new SlidingGrid(windowSize, stride);
         Set<String> seenVariants = new HashSet<>();
         try (QMatrixRowSource.BlockReader reader = source.open(columnOrder)) {
             Block block;
@@ -228,44 +243,80 @@ public final class QVariantSetTable {
                     String variantId = block.rowIds()[row];
                     if (!seenVariants.add(variantId))
                         throw new IOException("Duplicate aligned variant ID '" + variantId + "'");
-                    VariantCoordinate variant = VariantCoordinate.parse(variantId);
-                    TreeMap<Long, List<Entry>> windows = byContig.computeIfAbsent(
-                        variant.contig(), ignored -> new TreeMap<>());
-                    long firstIndex = variant.position() <= windowSize ? 0
-                        : divideCeiling(variant.position() - windowSize, stride);
-                    long lastIndex = (variant.position() - 1) / stride;
-                    int sourceLine = (int) Math.min(Integer.MAX_VALUE,
-                        block.rowOffset() + row + 2);
-                    for (long index = firstIndex; index <= lastIndex; index++) {
-                        long start = 1 + index * (long) stride;
-                        String setId = variant.contig() + ":" + start + "-"
-                            + (start + windowSize - 1L);
-                        windows.computeIfAbsent(start, ignored -> new ArrayList<>()).add(
-                            new Entry(setId, variantId, variant.ref(), variant.alt(),
-                                variant.alt(), 1.0, sourceLine));
-                    }
+                    grid.add(variantId, block.rowOffset() + row);
                 }
             }
         }
-        List<SetDefinition> sets = new ArrayList<>();
-        for (TreeMap<Long, List<Entry>> windows : byContig.values())
-            for (List<Entry> entries : windows.values())
-                sets.add(new SetDefinition(entries.get(0).setId(), entries));
-        if (sets.isEmpty())
-            throw new IOException("Sliding-window variant source has no rows");
-        Path path = source.metadata().path().toAbsolutePath().normalize();
-        return new QVariantSetTable(path, sets, signature(sets));
+        return grid.table(source);
+    }
+
+    /** The raw-cache row index already validates ID uniqueness and preserves the original row order. */
+    public static QVariantSetTable fromIndexedSlidingWindows(QRawMatrixCache source,
+            int windowSize, int stride) throws IOException {
+        SlidingGrid grid = new SlidingGrid(windowSize, stride);
+        String[] ids = source.indexedRowIds();
+        for (int row = 0; row < ids.length; row++)
+            grid.add(ids[row], row);
+        return grid.table(source);
+    }
+
+    private static final class SlidingGrid {
+        private final LinkedHashMap<String, TreeMap<Long, List<Entry>>> byContig = new LinkedHashMap<>();
+        private final int size;
+        private final int stride;
+
+        SlidingGrid(int size, int stride) {
+            if (size < 1 || stride < 1)
+                throw new IllegalArgumentException("Sliding-window size and stride must be positive");
+            if (stride > size)
+                throw new IllegalArgumentException("Sliding-window stride must not exceed window size");
+            this.size = size;
+            this.stride = stride;
+        }
+
+        void add(String variantId, long row) {
+            VariantCoordinate variant = VariantCoordinate.parse(variantId);
+            TreeMap<Long, List<Entry>> windows = byContig.computeIfAbsent(variant.contig(), ignored -> new TreeMap<>());
+            long first = variant.position() <= size ? 0 : divideCeiling(variant.position() - size, stride);
+            long last = (variant.position() - 1) / stride;
+            int sourceLine = (int) Math.min(Integer.MAX_VALUE, row + 2);
+            for (long index = first; index <= last; index++) {
+                long start = 1 + index * (long) stride;
+                List<Entry> entries = windows.computeIfAbsent(start, ignored -> new ArrayList<>());
+                String setId = entries.isEmpty() ? variant.contig() + ":" + start + "-" + (start + size - 1L)
+                    : entries.get(0).setId();
+                entries.add(new Entry(setId, variantId, variant.ref(), variant.alt(), variant.alt(), 1.0, sourceLine));
+            }
+        }
+
+        QVariantSetTable table(QMatrixRowSource source) throws IOException {
+            List<SetDefinition> sets = new ArrayList<>();
+            for (TreeMap<Long, List<Entry>> windows : byContig.values())
+                for (List<Entry> entries : windows.values())
+                    sets.add(new SetDefinition(entries.get(0).setId(), entries));
+            if (sets.isEmpty())
+                throw new IOException("Sliding-window variant source has no rows");
+            Path path = source.metadata().path().toAbsolutePath().normalize();
+            return new QVariantSetTable(path, sets, signature(sets));
+        }
     }
 
     public Path source() { return source; }
     public List<SetDefinition> sets() { return sets; }
+    public Map<String, List<QueryInterval>> intervals() { return intervals; }
     public String signature() { return signature; }
 
     public QVariantSetTable subset(int fromInclusive, int toExclusive) {
         if (fromInclusive < 0 || toExclusive > sets.size() || fromInclusive >= toExclusive)
             throw new IllegalArgumentException("Invalid variant-set subset");
         List<SetDefinition> selected = sets.subList(fromInclusive, toExclusive);
-        return new QVariantSetTable(source, selected, signature(selected));
+        if (intervals.isEmpty())
+            return new QVariantSetTable(source, selected, signature(selected));
+        Map<String, List<QueryInterval>> selectedIntervals = new LinkedHashMap<>();
+        for (SetDefinition set : selected)
+            selectedIntervals.put(set.id(), intervals.get(set.id()));
+        return new QVariantSetTable(source, selected, signature(selected),
+            java.util.Collections.unmodifiableMap(selectedIntervals));
     }
 
     private record VariantCoordinate(String contig, long position, String ref, String alt) {

@@ -86,7 +86,7 @@ class QSlidingWindowAnalysisTest {
         }
     }
 
-    private static Path makeBcf22Fixture(Path directory, Path vcf) throws Exception {
+    static Path makeBcf22Fixture(Path directory, Path vcf) throws Exception {
         Path bcf21 = directory.resolve("source.bcf");
         try (VCFIterator input = new VCFIteratorBuilder().open(vcf);
              VariantContextWriter writer = new VariantContextWriterBuilder()

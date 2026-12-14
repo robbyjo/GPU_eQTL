@@ -19,6 +19,7 @@ Java software for eQTL and related QTL analyses, including rare-variant burden, 
 | Account for relatedness in set tests | [Related set tests](docs/RELATED_SET_TESTS.md) · [Spectral REML](docs/SPECTRAL_SET_NULL.md) |
 | Tune set-test eigenvalues and CPU/GPU overlap | [Set-test performance](docs/SET_TEST_PERFORMANCE.md) |
 | Fit single-variant mixed models | [Mixed-model guide](docs/MIXED_MODELS.md) |
+| Select rare-variant windows that add cis or trans association | [Conditional pooled SKAT](docs/POOLED_SKAT.md#conditional-cis-and-trans-windows) |
 | Identify conditionally independent cis signals | [Conditional cis guide](docs/CONDITIONAL_CIS.md) |
 | Select independent trans signals after conditioning on cis hits | [Conditional trans guide](docs/CONDITIONAL_CIS.md#conditional-trans-signals) |
 | Build from source or contribute | [Build instructions](docs/USER_GUIDE.md#build-and-test) · [Contributor guide](AGENTS.md) |
