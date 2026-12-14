@@ -2660,3 +2660,9 @@ Removed only the verified unused target directory after both development package
 - Baseline PR #91 f2be29fe7d58b01a892101d496916fb9957852e3. Corrected rank decisions for independently rescaled fixed-effect burdens and full-SVD conditioning on repeated columns. Rank tolerance now accounts for the original panel width. The new conditional SKAT execution signature is v2. Existing pooled baseline nulls and marginal SKAT keep their identities.
 - Prevent conditional SKAT outputs from colliding with the checkpoint tree, owner lock and retained state before QC writes. Added tests for manifest collision and recovery of either side of the paired checkpoint. Bound raw dosage reads by the aligned participant count and budget for retained dosages and prespecified windows.
 - The two rank regressions failed on the original implementation and passed on both Java and OpenBLAS. The path-overlap regression failed on the original draft and passed after correction. `.\mvnw.cmd -o -Dtest=QConditionalSkatPipelineTest test` passed all seven integration tests. Whole-cohort calibration and performance have not been established. Next step is to integrate PR #90, build the universal package and check the final commit on Java 17.
+
+
+## 2026-12-14T13:41:40-05:00 — Prepare v1.9.4.6
+
+- Integrated the reviewed bounded rotation-cache and conditional SKAT changes from PRs #90 and #91. Updated the package version, CLI version, verifier scripts, command examples, changelog and website. The conditional SKAT result signature is version 2. Draft version 1 checkpoints require fresh paths. The pooled immutable baseline-null signature is unchanged.
+- Checked staged files and local links with `git diff --cached --check`, `node --check docs/site.js`, and `bash -n scripts/verify-release.sh`. Next steps are the clean universal gate, exact-JAR and checkpoint verification, protected merge and public download readback.
