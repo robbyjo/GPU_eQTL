@@ -61,7 +61,7 @@ def generate(stage, copies, rows):
     return len(ids)
 
 
-def fit(command, stage, label, width, mode, env):
+def fit(command, stage, label, width, mode, env, *, rotation_cache=None):
     output = stage / (label + ".csv")
     args = [*command, "--threads", str(width), "--output", str(output),
             "--mixed-null-cache-dir", str(stage / ("null-" + label)), *mode]
@@ -74,6 +74,12 @@ def fit(command, stage, label, width, mode, env):
     limits = re.findall(r"^Conditional genotype tile row-worker limit: (\d+)\s*$", log, re.MULTILINE)
     if len(limits) != 1:
         raise RuntimeError("The benchmark needs a build that reports the conditional row-worker limit")
+    if rotation_cache is not None:
+        profiles = re.findall(r"^Conditional trans rotation cache: retained_rows=(\d+) locus_rows=(\d+) block_rows=(\d+) limit_bytes=(\d+) full_tile_hits=(\d+)\s*$", log, re.MULTILINE)
+        if len(profiles) != 1:
+            raise RuntimeError("Candidate must report its trans rotation cache under --profile")
+        keys = ("retained_rows", "locus_rows", "block_rows", "limit_bytes", "full_tile_hits")
+        rotation_cache.update(zip(keys, map(int, profiles[0])))
     limit = int(limits[0])
     if not 1 <= limit <= width or (width > 1 and limit == 1):
         raise RuntimeError(f"Requested {width} row workers but the run reports a limit of {limit}")

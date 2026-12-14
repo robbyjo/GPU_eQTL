@@ -235,11 +235,15 @@ with open("conditional-signals.csv.conditional.tsv", newline="") as stream:
 ```
 
 `--conditional-cache-mb` limits the FP64 genotype rotations retained per phenotype.
-The effective budget is also bounded by one quarter of the JVM heap. If a full
+The effective budget is also bounded by one quarter of the JVM heap. The limit
+counts retained FP64 values. Java array headers, references and temporary working
+tiles require additional heap. If a full
 cis or trans locus exceeds that budget, the runner retains as many whole scan
 tiles as fit, in input order. It streams the remainder on each selection pass.
 Zero streams the entire locus. Partial caching recomputes individual selected
-rows using their original multiplication shape. Tiled computation avoids a dense
+rows using their original multiplication shape. With `--profile`, each completed
+trait reports retained and eligible row counts, the effective payload limit and
+the number of full-width tile requests served from this cache. Tiled computation avoids a dense
 sample projector and a full variant-by-variant LD matrix. Runtime depends on cis size, masks, conditioning
 rounds, REML convergence and cache residency. Benchmark representative inputs
 before extrapolating throughput.

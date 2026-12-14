@@ -96,5 +96,9 @@ to compare complete FP64 conditional trans fits. Both packages must support the
 conditional row-worker diagnostic introduced in v1.9.4.5. The default fixture has
 2,304 synthetic samples, 6,128 trans predictors and 34 and 73 MiB cache budgets.
 Each comparison warms both packages, alternates the fit order over three timed
-pairs and requires identical signal tables and audits. Supply `--backend cuda`
+pairs and requires identical signal tables and audits. Both timings enable profiling.
+The candidate must report its retained rotation rows and full-width cache hits.
+For partial budgets the harness checks that at least one full tile was served
+more than once. The JSON records these counts and both package SHA-256 digests.
+Supply `--backend cuda`
 or `--backend opencl` to run on that backend. Use `--help` for other sizes and budgets.
