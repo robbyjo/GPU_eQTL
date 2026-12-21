@@ -1,0 +1,187 @@
+{
+  "version": "1.9.4.7",
+  "verified_utc": "2026-12-21T13:51:21+00:00",
+  "pull_requests": [
+    {
+      "number": 93,
+      "url": "https://github.com/robbyjo/GPU_eQTL/pull/93",
+      "head": "43db0f9c578022f87797fa8c53e230ef953d6f8d",
+      "sha": "f43195847cb4f34fa7a7347185df932856905df4",
+      "tree": "e2c86ea2a5318bc4f35c5d9c1b770f756e115fbf",
+      "checks": [
+        [
+          "Maven tests (Java 17)",
+          "completed",
+          "success",
+          "https://github.com/robbyjo/GPU_eQTL/actions/runs/50814260279/job/156820029237"
+        ]
+      ]
+    }
+  ],
+  "tag": {
+    "tag": "v1.9.4.7",
+    "commit": "43db0f9c578022f87797fa8c53e230ef953d6f8d",
+    "object": "c5f509bcc4b4c8e7a8df64f052057781c10de83f",
+    "master": "f43195847cb4f34fa7a7347185df932856905df4"
+  },
+  "github_release": {
+    "id": 491285794,
+    "tag": "v1.9.4.7",
+    "source": "43db0f9c578022f87797fa8c53e230ef953d6f8d",
+    "tag_object": "c5f509bcc4b4c8e7a8df64f052057781c10de83f",
+    "url": "https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.7",
+    "published": "2026-12-21T13:51:02Z",
+    "latest": true,
+    "assets": [
+      {
+        "name": "gpu-eqtl-1.9.4.7-universal.jar",
+        "bytes": 151027543,
+        "sha256": "d9d0c76161a935a6857bedf7d0a077f1fd7fd97e4b6d361936aa87604c4451d5",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.7/gpu-eqtl-1.9.4.7-universal.jar"
+      },
+      {
+        "name": "RELEASE-MANIFEST.txt",
+        "bytes": 408,
+        "sha256": "8a16ff3f7f9c44e99c208a68a471f53a5aecee2714aa7b310afe2665d65b5e2b",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.7/RELEASE-MANIFEST.txt"
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 97,
+        "sha256": "2197126481cae22669e8f9b2139aa4a399628e54c59fa1fa01c9697374ec38f3",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.7/SHA256SUMS"
+      }
+    ]
+  },
+  "build_tests": {
+    "tests": 447,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 4,
+    "passed": 443,
+    "runtimes": [
+      [
+        "Eclipse Adoptium",
+        "21.0.4",
+        "amd64"
+      ]
+    ],
+    "skipped_cases": [
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled"
+    ]
+  },
+  "packaged_tests": {
+    "tests": 447,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 4,
+    "passed": 443,
+    "runtimes": [
+      [
+        "Eclipse Adoptium",
+        "21.0.4",
+        "amd64"
+      ]
+    ],
+    "skipped_cases": [
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled"
+    ]
+  },
+  "evaluation_tests": {
+    "tests": 50,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 50,
+    "runtimes": [
+      [
+        "Eclipse Adoptium",
+        "21.0.4",
+        "amd64"
+      ]
+    ],
+    "skipped_cases": []
+  },
+  "artifact_checks": {
+    "java_17_classes_identical": 420,
+    "notices_identical": 9,
+    "custom_javacsv": true
+  },
+  "verification": {
+    "platform": "Windows 11 x64",
+    "profile": "cpu-openblas-universal",
+    "packaged_runtime": "OpenJDK Runtime Environment Temurin-21.0.4+7 (build 21.0.4+7-LTS)",
+    "cpu": "OpenBLAS 0.3.34 and portable Java. The separate oneMKL 2026.1 profile passed all four optional cases skipped by the universal suite.",
+    "gpu": "NVIDIA GeForce RTX 2080, driver 621.47. CUDA runtime 12.6, driver API 13.5, OpenCL 3.0.",
+    "distribution": "The packaged suite used the clean release JAR. Authenticated draft and public downloads of all three assets matched the original sizes and SHA-256 digests.",
+    "coverage": [
+      "External BCF fixture, aligned QC and CSV inputs",
+      "Integer and fractional cancelling burdens, masked missingness and checkpoint paths",
+      "FP64 and opt-in approximate FP32 partial-tile products against scalar references, residualization and exact-pattern checks"
+    ],
+    "partial_tile_scalar_tolerance": {
+      "fp64_absolute": 1e-11,
+      "approximate_fp32": "max(2e-5, abs(reference) * 5e-6)"
+    },
+    "packaged_batch_reference": [
+      {
+        "backend": "cpu",
+        "pairs": 306,
+        "maximum_relative_error": 1.1102230246251565e-16
+      },
+      {
+        "backend": "opencl",
+        "pairs": 306,
+        "maximum_relative_error": 4.718447854656915e-16
+      },
+      {
+        "backend": "cpu",
+        "pairs": 306,
+        "maximum_relative_error": 4.718447854656915e-16
+      },
+      {
+        "backend": "cuda",
+        "pairs": 306,
+        "maximum_relative_error": 6.661338147750939e-16
+      }
+    ]
+  },
+  "metadata_ci": {
+    "Tests": {
+      "id": 50814932392,
+      "head_sha": "f43195847cb4f34fa7a7347185df932856905df4",
+      "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/50814932392",
+      "conclusion": "success"
+    },
+    "pages build and deployment": {
+      "id": 50814932687,
+      "head_sha": "f43195847cb4f34fa7a7347185df932856905df4",
+      "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/50814932687",
+      "conclusion": "success"
+    }
+  },
+  "pages_files": {
+    "index.html": "5377a21753964951297d51f614992fc331adc952d138314337575b47eb626de2",
+    "updates.html": "92d0787fc5f60791f650cd12b5bfe16d5b7c308cf5d435ef51534290bf6933a0",
+    "site.js": "11b9cef6deaf58e9a7cfb8629619ea782b7c8a4ec4f37e7dbb77283671be2dba",
+    "site.css": "1af12a35a9f138116433ccb989fc3893993cf8f6682a9e9c374e3261e23306e3"
+  },
+  "cleanup": {
+    "removed_files": 5460,
+    "removed_logical_bytes": 244474608
+  },
+  "upgrade": [
+    "Use fresh result and checkpoint paths for conditional SKAT burden v3 and local-pattern imputation. SVD and kernel retain v2.",
+    "With local-pattern filling, missing genotypes and exact trait deletion, use the pattern scheduler within its mask limit."
+  ],
+  "limitations": [
+    "Selection P values remain nominal. Independent cohort calibration and end-to-end throughput remain unverified.",
+    "Native device tests used one Windows host and one GPU. No additional GPU or other operating system was qualified locally."
+  ]
+}

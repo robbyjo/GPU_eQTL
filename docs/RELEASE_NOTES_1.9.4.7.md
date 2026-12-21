@@ -14,3 +14,7 @@ This release corrects two issues that could change association results. Review e
 CUDA and OpenCL transfer only the submitted rectangle of each matrix tile. OpenCL now leaves unused host cells zero after a larger tile. Pooled result assembly checks model-bound digests while copying each part and retains archive integrity checks. The CPU spectral and matrix paths now parse Java engine selection and positive decimal thread counts consistently. FP64 remains the default. FP32 remains an explicit approximate mode.
 
 In synthetic tests on an RTX 2080, the FP64 transfer payload fell from 64 MiB to 10 MiB for a 512 × 512 product in a 2,048 × 2,048 tile. Full-tile times were similar. Assembling 256 pooled parts took 48% less time with packed parts and 24% less with loose parts. All assembled files were byte-identical. These measurements cover specific operations on one host. Whole-cohort performance and independent scientific calibration remain unverified. [Audit, regression evidence and benchmark details](https://github.com/robbyjo/GPU_eQTL/blob/v1.9.4.7/docs/AUDIT_2026-12-21.md)
+
+## Release verification
+
+The clean build and the universal JAR each passed 443 tests. The four optional oneMKL tests skipped in each run passed in the separate oneMKL profile. Public downloads of the JAR, manifest and checksum file matched the verified originals. [Verification record and asset hashes](https://robbyjo.github.io/GPU_eQTL/release-1.9.4.7/verification.json)

@@ -2760,3 +2760,49 @@ java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' '-Deqtl.cpu.blas=java' 
 ```
 
 The initial profile passed 48/48. Against those classes the added 0.001 dosage regression failed as expected (target statistic 27.053035503982436 vs 27.651322286198138). After correction 50/50 passed in the profile and 18/18 passed in the Java-selected console run including the additional path check. Bash -n, PowerShell parser, node --check docs/site.js and git diff --check passed. Retain build evidence under .dependencies/v1947 until the clean build, full packaged rerun, protected checks and publication. Record the released asset identity and scoped cleanup in the verification follow-up. No claim of cohort calibration or other-host native performance.
+
+
+## 2026-12-21T08:52:07.9527143-05:00 — Publish and verify GPU eQTL v1.9.4.7
+
+The release PR #93 from 43db0f9c on 8d2b7547 passed the required Java 17 job and merged at f43195847cb4f34fa7a7347185df932856905df4. This documentation follow-up starts at that merge and adds docs/release-1.9.4.7/verification.json with links in docs/updates.html and docs/RELEASE_NOTES_1.9.4.7.md. The annotated tag points to the exact clean build source 43db0f9c578022f87797fa8c53e230ef953d6f8d. Its tree e2c86ea2a5318bc4f35c5d9c1b770f756e115fbf matches the merge. No rebuild or change to the binaries in this follow-up.
+
+Verification from the audit worktree (the archive contains the local verification helpers):
+```powershell
+$ErrorActionPreference="Stop"
+$evidence=Join-Path $PWD '.dependencies/v1947'
+$env:TEMP=$env:TMP=Join-Path $evidence 'temp'
+New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+$bcf=(Resolve-Path '../v1946/qualification/exact-jar-v1pske5b/external-bcftools.bcf').Path
+$flags=@('-o','-B','--no-transfer-progress','-Dmaven.repo.local=C:\Users\User\.m2\repository','-Deqtl.cpu.threads=4',"-Deqtl.test.bcf=$bcf","-Djava.io.tmpdir=$env:TEMP")
+$env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+$env:MAVEN_ARGS= $flags -join ' '
+.\scripts\verify-release.ps1 -Platform universal *> "$evidence/release.log"
+$java=Join-Path $env:JAVA_HOME 'bin/java.exe'
+$jar=(Resolve-Path target/release/universal/gpu-eqtl-1.9.4.7-universal.jar).Path
+& $java -version *> .dependencies/v1947/package-runtime.log
+& $java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' -jar $jar --printbackendinfo *> .dependencies/v1947/backend.log
+if($LASTEXITCODE){throw "packaged backend failed"}
+& $java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' -jar $jar --backend opencl --printbackendinfo *> .dependencies/v1947/backend-opencl.log
+if($LASTEXITCODE){throw "packaged OpenCL failed"}
+Get-Content .dependencies/v1947/backend.log,.dependencies/v1947/backend-opencl.log | Select-String 'Backend:|Device:|Driver|RTX|OpenBLAS|FP64' | Select-Object -First 16
+& $java "-Djava.io.tmpdir=$env:TEMP" "-Deqtl.test.bcf=$bcf" '-Deqtl.cpu.threads=4' '-Deqtl.test.mkl=false' -cp "..\junit-platform-console-standalone-1.13.4.jar;.dependencies\release-build-1.9.4.7\test-classes;$jar" org.junit.platform.console.ConsoleLauncher execute --disable-ansi-colors --details=summary --scan-class-path=.dependencies/release-build-1.9.4.7/test-classes --reports-dir=.dependencies/v1947/packaged-reports *> .dependencies/v1947/packaged.log
+py -3 -X utf8 -B .dependencies/v1947/check-package.py
+py -3 -X utf8 -B .dependencies/v1947/release.py poll 93 43db0f9c578022f87797fa8c53e230ef953d6f8d
+py -3 -X utf8 -B .dependencies/v1947/release.py inspect 93
+py -3 -X utf8 -B .dependencies/v1947/release.py checked-merge 93 43db0f9c578022f87797fa8c53e230ef953d6f8d merge 8d2b7547cb3e774063bccd9cec24a45b02a30be9
+git rev-parse 'github/master^{tree}'
+git merge-base --is-ancestor 43db0f9c578022f87797fa8c53e230ef953d6f8d github/master
+py -3 -X utf8 -B .dependencies/v1947/release.py tag-info 43db0f9c578022f87797fa8c53e230ef953d6f8d
+py -3 -X utf8 -B .dependencies/v1947/release.py workflow f43195847cb4f34fa7a7347185df932856905df4
+py -3 -X utf8 -B .dependencies/v1947/release.py site
+py -3 -X utf8 -B .dependencies/v1947/release.py assets 43db0f9c578022f87797fa8c53e230ef953d6f8d
+py -3 -X utf8 -B .dependencies/v1947/release.py publish
+```
+
+The clean wrapper build and the exact packaged JAR each passed 443 of 447 tests with zero failures and errors. The four optional oneMKL cases passed in the separate 50/50 profile. Surefire XML reported Eclipse Adoptium 21.0.4 amd64. The release smoke and JUnit probes used Temurin 21.0.4+7 on Windows 11 x64. Verified 420 Java 17 application class files against the build byte for byte, custom JavaCSV, nine notices byte for byte and the required CUDA JNI entries. The external BCF fixture, portable Java, OpenBLAS 0.3.34, NVIDIA RTX 2080 driver 621.47 (CUDA 12.6, driver API 13.5, OpenCL 3.0) and opt-in approximate FP32 tests ran. Maximum packaged FP64 batch relative error was 6.67e-16 or less across four 306-pair comparisons. Master Tests and Pages succeeded and the deployed index, Updates, JS and CSS matched after newline normalization.
+
+Published the stable release on 2026-12-21 at 13:51:02 UTC. Authenticated draft and public downloads of the universal JAR (151027543 bytes, SHA-256 d9d0c76161a935a6857bedf7d0a077f1fd7fd97e4b6d361936aa87604c4451d5), manifest and checksum matched the verified originals. The receipt lists the asset URLs, checksums and CI runs.
+
+Retained the distribution, original audit evidence, logs, JSON records and a byte-verified 217-file qualification.zip under the isolated worktree. Checked tracked and ignored paths, Java activity, directory bounds and reparse points, and compared both duplicate dependency JARs with their original hashes. Removed 5460 disposable files (244474608 logical bytes) from the isolated release build, evaluation profile, extracted test runtimes, focused class and report directories, archived PR/check helpers and duplicate JARs. The release helper remains in the archive for the final receipt checks. Preserved the original checkout, other worktrees, inputs, scientific state and protected evidence.
+
+Follow up with the receipt PR's protected Java 17 check, master workflows and a live comparison of release-1.9.4.7/verification.json. Retain old results for comparison and use fresh paths for conditional SKAT burden and local-pattern imputation. Independent cohort calibration, whole-analysis speedups, multi-GPU and other-host native qualification remain open.
