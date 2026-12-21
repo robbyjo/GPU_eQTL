@@ -3,3 +3,5 @@
 /.dependencies/
 /target-mkl-*/
 /target-openblas-*/
+.DS_Store
+Thumbs.db

@@ -99,6 +99,13 @@ Completed foundations: deterministic fixtures and ID validation/reordering; cate
 
 The remaining ordered work is maintained in `TODO.md`. Profile the cache-backed schedule before kernel changes; add indexed VCF/BCF before forward selection; and treat categorical-SNP repair separately from categorical covariates.
 
+## Cleanup after changes
+
+- After each feature or fix, remove temporary scripts, generated build products, duplicate downloads, and files made obsolete by that change before handing the work back. Check tracked and ignored files; ignoring an artifact does not clean it up.
+- Check the effective Maven output directory before testing or cleaning. The oneMKL profiles set their own build directories and can overwrite earlier Surefire reports even without `clean`. Use a separate worktree when the selected directory holds evidence.
+- Verify source, build, IDE, test, script, and documentation references before deleting a dependency or source file. Age alone does not establish that a file is unused. Retain the multi-delimiter JavaCSV fork and dependencies needed by the excluded exon sources.
+- Preserve inputs, scientific outputs, reusable analysis caches, checkpoints, interrupted evidence, release receipts, verification reports, licenses, and unrelated worktrees. Scope deletion to verified disposable paths inside the workspace, check for active users, and record what was removed and how it was verified in the session entry.
+
 ## Session records
 
 Append to `SESSION_HISTORY.md`; never rewrite prior entries. Each entry must include:
