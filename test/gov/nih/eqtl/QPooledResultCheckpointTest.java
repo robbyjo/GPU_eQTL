@@ -6,6 +6,34 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class QPooledResultCheckpointTest {
+    @Test void assemblyRejectsLateDigestFailureWithoutReplacingOutput(@TempDir Path root) throws Exception {
+        for (boolean packed : new boolean[]{false,true}) {
+            Path dir=root.resolve("check-"+packed), output=root.resolve("existing.csv");
+            Files.writeString(output,"previous result");
+            try (var cp=QPooledResultCheckpoint.open(dir,"signed",3,false)) {
+                cp.writeBlock(0,w->w.write("α".repeat(80000)));
+                cp.writeBlock(1,w->{});
+                cp.writeBlock(2,w->w.write("last"));
+                if (packed) cp.compactCompleted();
+            }
+            Path index=dir.resolve("trait-digests.bin");
+            byte[] records=Files.readAllBytes(index);
+            for (boolean missing : new boolean[]{false,true}) {
+                if (missing) java.util.Arrays.fill(records,records.length-32,records.length,(byte)0);
+                else records[records.length-1]^=1;
+                Files.write(index,records);
+                try (var cp=QPooledResultCheckpoint.open(dir,"signed",3,true)) {
+                    assertThrows(java.io.IOException.class,()->cp.assemble(output,"header"));
+                }
+                assertEquals("previous result",Files.readString(output));
+                assertArrayEquals(records,Files.readAllBytes(index));
+                try (var files=Files.list(root)) {
+                    assertFalse(files.anyMatch(p->p.getFileName().toString().endsWith(".partial")));
+                }
+            }
+        }
+    }
+
     @Test void packed256TraitCheckpointRetainsDigestsAndByteIdenticalAssembly(@TempDir Path root)throws Exception {
         Path dir=root.resolve("packed");int[] ids=java.util.stream.IntStream.range(0,256).toArray();byte[] expected,index;
         try(var cp=QPooledResultCheckpoint.open(dir,"signature",256,false)){

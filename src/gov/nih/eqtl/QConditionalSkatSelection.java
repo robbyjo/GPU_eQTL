@@ -57,7 +57,7 @@ final class QConditionalSkatSelection {
         QPooledConditionalRunner.requireDelimited(trait);
         var panel = windows.panel(cis, config.getConditionalTrans());
         var data = new QConditionalSkatData(raw, columns, indexes, baseline.geometry.mask, policy, ceiling,
-            config.getConditionalCacheBytes());
+            config.getConditionalCacheBytes(), config.getSkatConditioning());
         var state = new Scan(trait, maskHash, ceiling, baseline, maskedResponse, data, ops, algebra, results, audit);
         for (var seed : seeds) state.seed(seed);
         for (Window boundary : panel.boundary()) if (!state.selectedWindows.contains(boundary.set().id()))

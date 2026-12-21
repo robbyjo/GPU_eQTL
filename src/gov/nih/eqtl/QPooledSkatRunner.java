@@ -43,7 +43,7 @@ final class QPooledSkatRunner {
         Path out = Path.of(config.getOutputFilename()).toAbsolutePath().normalize();
         Path audit = config.getSetAuditFilename()==null ? Path.of(out+".sets.tsv") : Path.of(config.getSetAuditFilename()).toAbsolutePath().normalize();
         if (out.equals(audit)) throw new IllegalArgumentException("Pooled SKAT output and audit must differ");
-        Path cp = config.getCheckpointDirectory()==null ? Path.of(out+".pooled-skat-checkpoint") : Path.of(config.getCheckpointDirectory()).toAbsolutePath().normalize();
+        Path cp = QAnalysisPaths.checkpointDirectory(config);
         Path cache = config.getCacheDirectory()==null ? Path.of(out+".pooled-cache") : Path.of(config.getCacheDirectory());
         Path nulls = config.getMixedNullCacheDirectory()==null ? cache.resolve("pooled-nulls") : Path.of(config.getMixedNullCacheDirectory());
         Files.createDirectories(cp.getParent());

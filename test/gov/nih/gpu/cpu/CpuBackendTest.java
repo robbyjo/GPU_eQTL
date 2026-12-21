@@ -3,6 +3,8 @@ package gov.nih.gpu.cpu;
 
 import gov.nih.gpu.GpuContext;
 import gov.nih.gpu.GpuDevice;
+import gov.nih.gpu.GpuException;
+import gov.nih.gpu.SpectralLinearAlgebra;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CpuBackendTest {
@@ -140,6 +143,45 @@ class CpuBackendTest {
 				assertTrue(device.getComputeApiVersion().startsWith("portable Java"));
 			}
 		} finally {
+			restoreProperty(CpuBackend.BLAS_PROPERTY, previous);
+		}
+	}
+
+	@Test
+	void spectralAndMatrixEnginesRespectTheSameJavaSelection() {
+		String previous = System.getProperty(CpuBackend.BLAS_PROPERTY);
+		try {
+			System.setProperty(CpuBackend.BLAS_PROPERTY, "  JaVA ");
+			GpuDevice device = new CpuBackend().discoverGpuDevices().get(0);
+			try (GpuContext ignored = device.openContext(); var algebra = SpectralLinearAlgebra.open()) {
+				assertTrue(device.getComputeApiVersion().startsWith("portable Java"));
+				assertEquals("portable-spectral-fp64", algebra.identity());
+			}
+		} finally {
+			restoreProperty(CpuBackend.BLAS_PROPERTY, previous);
+		}
+	}
+
+	@Test
+	void spectralAutoRejectsInvalidThreadCountsInsteadOfChangingEngine() {
+		String previous = System.getProperty(CpuBackend.BLAS_PROPERTY);
+		String threads = System.getProperty(CpuBackend.THREADS_PROPERTY);
+		try {
+			System.setProperty(CpuBackend.BLAS_PROPERTY, "auto");
+			System.clearProperty(CpuBackend.THREADS_PROPERTY);
+			assertEquals(1, CpuBackend.requestedThreadCount(1));
+			assertEquals(7, CpuBackend.requestedThreadCount(7));
+			System.setProperty(CpuBackend.THREADS_PROPERTY, " 010 ");
+			assertEquals(10, CpuBackend.requestedThreadCount(1));
+			for (String invalid : new String[] { "0", "-1", "two" }) {
+				System.setProperty(CpuBackend.THREADS_PROPERTY, invalid);
+				GpuException failure = assertThrows(GpuException.class, () -> {
+					try (var ignored = SpectralLinearAlgebra.open()) { }
+				});
+				assertTrue(failure.getMessage().contains(CpuBackend.THREADS_PROPERTY));
+			}
+		} finally {
+			restoreProperty(CpuBackend.THREADS_PROPERTY, threads);
 			restoreProperty(CpuBackend.BLAS_PROPERTY, previous);
 		}
 	}

@@ -44,17 +44,27 @@ final class QConditionalSkatNull {
         var geometry=baseline.geometry;
         List<double[]> rows=new ArrayList<>();
         boolean burdenMode=mode.equals("burden");
+        double[] burdenTolerance=burdenMode?new double[selected.size()]:null;
         long originalColumns=selected.size();
         if (burdenMode) {
             for (Window window:selected) {
                 double[] burden=new double[geometry.n];
                 double weightScale=Arrays.stream(window.weights).max().orElseThrow();
+                double inputNorm=0;
                 for (int j=0;j<window.dosages.length;j++) {
                     double[] row=window.dosages[j];
                     if (row.length!=geometry.n) throw new IllegalArgumentException("Invalid conditioning dosage length");
                     double weight=window.weights[j]/weightScale;
-                    for (int i=0;i<row.length;i++) burden[i]=Math.fma(weight,row[i],burden[i]);
+                    double sumSquares=0;
+                    for (int i=0;i<row.length;i++) {
+                        burden[i]=Math.fma(weight,row[i],burden[i]);
+                        sumSquares+=row[i]*row[i];
+                    }
+                    inputNorm+=weight*Math.sqrt(sumSquares);
                 }
+                // Opposite effect alleles can cancel to within centering and summation error.
+                // Measure this against the terms of this burden before normalizing its residual.
+                burdenTolerance[rows.size()]=Math.ulp(1.0)*(window.dosages.length+1.0)*inputNorm;
                 rows.add(burden);
             }
         } else if (mode.equals("svd")) {
@@ -75,7 +85,8 @@ final class QConditionalSkatNull {
             if (burdenMode) {
                 double norm=0;
                 for (double value:column) norm=Math.hypot(norm,value);
-                if (norm>0) for (int i=0;i<n;i++) column[i]/=norm;
+                if (norm<=burdenTolerance[j]) Arrays.fill(column,0);
+                else for (int i=0;i<n;i++) column[i]/=norm;
             }
             for (int i=0;i<n;i++) matrix[i*m+j]=column[i];
         }

@@ -19,6 +19,8 @@ import java.util.List;
  * Manual, transfer-inclusive backend comparison. This is deliberately not a
  * unit test: timings are indicative and should be repeated with representative
  * sample counts and tile sizes on the deployment machine.
+ * Supply activeTraits and activeSnps to measure a partial tile in a larger
+ * allocation and report the transfer payload from a separate profiled call.
  */
 public final class GpuBackendBenchmark {
 	private static final int WARMUP_RUNS = 3;
@@ -29,28 +31,37 @@ public final class GpuBackendBenchmark {
 
 	public static void main(String[] arguments) {
 		int[][] shapes;
-		if (arguments.length == 2) {
+		if (arguments.length == 4) {
+			shapes = new int[][] { { Integer.parseInt(arguments[0]), Integer.parseInt(arguments[1]),
+				Integer.parseInt(arguments[2]), Integer.parseInt(arguments[3]) } };
+		} else if (arguments.length == 2) {
 			shapes = new int[][] { { Integer.parseInt(arguments[0]), Integer.parseInt(arguments[1]) } };
 		} else if (arguments.length == 0) {
 			shapes = new int[][] { { 128, 2048 }, { 512, 1024 }, { 2048, 512 } };
 		} else {
-			throw new IllegalArgumentException("Usage: GpuBackendBenchmark [sampleRows tileWidth]");
+			throw new IllegalArgumentException("Usage: GpuBackendBenchmark [sampleRows tileWidth [activeTraits activeSnps]]");
 		}
 
 		for (int[] shape : shapes) {
-			run(new CudaGpuBackend(), shape[0], shape[1]);
-			run(new JoclGpuBackend(), shape[0], shape[1]);
-			run(new CpuBackend(), shape[0], shape[1]);
+			run(new CudaGpuBackend(), shape);
+			run(new JoclGpuBackend(), shape);
+			run(new CpuBackend(), shape);
 		}
 		if (sink == Double.NEGATIVE_INFINITY) {
 			System.out.println("Unreachable result guard");
 		}
 	}
 
-	private static void run(GpuBackend backend, int rows, int width) {
+	private static void run(GpuBackend backend, int[] shape) {
+		int rows = shape[0], width = shape[1];
+		boolean profile = shape.length == 4;
+		int traits = profile ? shape[2] : width;
+		int snps = profile ? shape[3] : width;
 		if (rows <= 1 || rows % 64 != 0 || width <= 0 || width % 16 != 0) {
 			throw new IllegalArgumentException("sampleRows must be a multiple of 64 and tileWidth a multiple of 16");
 		}
+		if (traits <= 0 || traits > width || traits % 16 != 0 || snps <= 0 || snps > width || snps % 16 != 0)
+			throw new IllegalArgumentException("Active dimensions must be positive multiples of 16 up to tileWidth");
 		List<GpuDevice> devices;
 		try {
 			devices = new GpuRuntime(backend).getGpuDevices(true, true);
@@ -74,26 +85,49 @@ public final class GpuBackendBenchmark {
 			+ "#elif defined(cl_amd_fp64)" + line + "#pragma OPENCL EXTENSION cl_amd_fp64 : enable" + line
 			+ "#endif" + line + "#define N_MIN_1 " + (rows - 1) + line + QeQTLAnalysis.eqtlReal;
 		long localBytes = (long) (blockSize + 1) * (4L * blockSize) * Double.BYTES;
-		long[] global = { width, width };
+		long[] global = { snps, traits };
 		long[] local = { blockSize, blockSize };
 		long[] samples = new long[MEASURED_RUNS];
+		String detail = "";
 		try (GpuContext context = devices.get(0).openContext()) {
 			context.compileKernel(source, "eqtlReal");
 			for (int i = 0; i < WARMUP_RUNS; i++) {
 				double[] result = execute(context, inputA, inputB, rows, width, localBytes, global, local);
-				sink += result[(i * 7919) % result.length];
+				sink += result[sampleIndex(i, traits, snps, width)];
 			}
 			for (int i = 0; i < samples.length; i++) {
 				long start = System.nanoTime();
 				double[] result = execute(context, inputA, inputB, rows, width, localBytes, global, local);
 				samples[i] = System.nanoTime() - start;
-				sink += result[(i * 7919) % result.length];
+				sink += result[sampleIndex(i, traits, snps, width)];
+			}
+			if (profile) {
+				context.setProfilingEnabled(true);
+				double[] result = execute(context, inputA, inputB, rows, width, localBytes, global, local);
+				for (int trait : new int[] { 0, traits - 1 }) {
+					for (int snp : new int[] { 0, snps - 1 }) {
+						double expected = 0;
+						for (int k = 0; k < rows; k++)
+							expected += inputA[trait * rows + k] * inputB[k * width + snp];
+						double actual = result[trait * width + snp];
+						if (!Double.isFinite(actual) || Math.abs(expected / (rows - 1) - actual) > 1e-11)
+							throw new AssertionError("FP64 mismatch at trait " + trait + ", SNP " + snp);
+					}
+				}
+				GpuExecutionMetrics metrics = context.getLastExecutionMetrics();
+				detail = ", active=" + traits + "x" + snps + ", upload=" + metrics.uploadedBytes()
+					+ " bytes, download=" + metrics.downloadedBytes() + " bytes";
 			}
 		}
 		Arrays.sort(samples);
-		System.out.printf("%s on %s, rows=%d, tile=%dx%d: median %.3f ms, best %.3f ms (including copies)%n",
-			backend.getName(), devices.get(0).getName(), rows, width, width,
+		System.out.printf("%s on %s, rows=%d, tile=%dx%d%s: median %.3f ms, best %.3f ms (including copies)%n",
+			backend.getName(), devices.get(0).getName(), rows, width, width, detail,
 			samples[samples.length / 2] / 1e6, samples[0] / 1e6);
+	}
+
+	private static int sampleIndex(int iteration, int traits, int snps, int width) {
+		int active = (iteration * 7919) % (traits * snps);
+		return active / snps * width + active % snps;
 	}
 
 	private static double[] execute(GpuContext context, double[] inputA, double[] inputB,

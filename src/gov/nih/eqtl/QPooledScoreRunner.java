@@ -54,8 +54,7 @@ final class QPooledScoreRunner {
         QMatrixRowSource traits,int[] traitColumns,GpuContext[] contexts,QPooledResultCheckpoint.InputIdentity inputs)throws Exception {
         String stamp=QMixedModelRunner.sourceStamp(config);
         Path out=Path.of(config.getOutputFilename()).toAbsolutePath().normalize();
-        Path checkpointDir=config.getCheckpointDirectory()==null?Path.of(out+".pooled-checkpoint"):Path.of(config.getCheckpointDirectory());
-        checkpointDir=checkpointDir.toAbsolutePath().normalize();
+        Path checkpointDir=QAnalysisPaths.checkpointDirectory(config);
         String execution=algorithm(config)+";"+model.engine()+";"+QMixedModelRunner.execution(contexts);
         Path ownership=checkpointDir.resolveSibling(checkpointDir.getFileName()+".owner.lock");Files.createDirectories(ownership.getParent());
         try(FileChannel owner=FileChannel.open(ownership,StandardOpenOption.CREATE,StandardOpenOption.WRITE);FileLock owned=acquire(owner)) {

@@ -27,6 +27,49 @@ class QConditionalSkatRankTest {
         return row;
     }
 
+    @Test void oppositeEffectAllelesCannotTurnCenteringRoundoffIntoAnExtraCovariate() throws Exception {
+        double[] dosage=new double[N];
+        dosage[4]=1;
+        int[] mask=IntStream.range(0,N).toArray();
+        // Two distinct variants have identical calls and opposite effect alleles.
+        // Before centering, their equal-weight burden is exactly two for every sample.
+        double[] alt=QPooledSkatTile.centered(dosage,mask,true,QMissingValuePolicy.MEAN);
+        double[] ref=QPooledSkatTile.centered(dosage,mask,false,QMissingValuePolicy.MEAN);
+        double[] y=IntStream.range(0,N).mapToDouble(i->Math.sin(i*.8)+2*alt[i]).toArray();
+        var base=baseline(y);
+        try(var ops=new QSetMatrixOperations(null)) {
+            double[][] target={alt};
+            double[] expected=base.skatResiduals(target,ops)[0];
+            for(double unit:new double[]{1,1e-20,1e20}) {
+                var pair=new QConditionalSkatNull.Window("pair",new double[][]{alt,ref},new double[]{unit,unit});
+                var fit=QConditionalSkatNull.fit("burden",base,y,List.of(pair));
+                assertEquals(0,fit.rank(),"A constant burden adds no fixed effect");
+                assertArrayEquals(expected,fit.residuals(target,ops)[0],0);
+                assertArrayEquals(base.skatResponse(),fit.response(),0);
+                var unequal=new QConditionalSkatNull.Window("pair",pair.dosages(),new double[]{unit,unit*(1+1e-10)});
+                assertEquals(1,QConditionalSkatNull.fit("burden",base,y,List.of(unequal)).rank(),
+                    "A small but resolved weight difference keeps the singleton direction");
+            }
+        }
+    }
+
+    @Test void fractionalRefBurdenRespectsMaskedMissingnessAndEffectAlleleZeroFill() {
+        double[] dosage={0.001,0,Double.NaN,0};
+        int[] mask={3,0,2,1}, complete={3,0,1};
+        for (var policy:List.of(QMissingValuePolicy.ERROR,QMissingValuePolicy.MEAN,QMissingValuePolicy.ZERO)) {
+            int[] observed=policy==QMissingValuePolicy.MEAN ? mask : complete;
+            double[] alt=QPooledSkatTile.centered(dosage,observed,true,policy);
+            double[] ref=QConditionalSkatData.centeredBurdenRef(dosage,observed,policy);
+            for (int i=0;i<observed.length;i++) assertEquals(-alt[i],ref[i],0);
+        }
+        assertThrows(IllegalArgumentException.class,
+            ()->QConditionalSkatData.centeredBurdenRef(dosage,mask,QMissingValuePolicy.ERROR));
+        // With a zero fill in each effect allele, the sum is two only for called samples.
+        double[] alt=QPooledSkatTile.centered(dosage,mask,true,QMissingValuePolicy.ZERO);
+        double[] ref=QConditionalSkatData.centeredBurdenRef(dosage,mask,QMissingValuePolicy.ZERO);
+        for (int i=0;i<mask.length;i++) assertEquals(mask[i]==2 ? -1.5 : 0.5,alt[i]+ref[i],1e-15);
+    }
+
     @Test void changingOneBurdenCovariatesUnitsPreservesBothSelectedDirections() throws Exception {
         double[] a=contrast(4), b=contrast(8);
         double[] y=IntStream.range(0,N).mapToDouble(i->Math.sin(i*.8)+2*b[i]).toArray();

@@ -25,7 +25,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -55,6 +57,7 @@ public final class QDelimitedMatrixSource implements QMatrixRowSource {
 
         private BlockReader(int[] requestedColumnOrder) throws IOException {
             columnOrder = normalizeColumnOrder(requestedColumnOrder, metadata.columnCount());
+            validateSourceIdentity();
             reader = createCsvReader();
             try {
                 if (!reader.readRecord())
@@ -107,6 +110,13 @@ public final class QDelimitedMatrixSource implements QMatrixRowSource {
                 rows.add(values);
                 nextRowOffset++;
             }
+            // The reader can buffer the entire remainder of a modified file.
+            // Check the source even when the block ended exactly at the expected row count.
+            if (nextRowOffset >= metadata.rowCount() || rows.size() < maximumRows) {
+                validateSourceIdentity();
+                if (nextRowOffset != metadata.rowCount())
+                    throw new IOException("Matrix row count changed while reading " + path);
+            }
             if (rows.isEmpty())
                 return null;
             return new QMatrixRowSource.Block(blockOffset, rowIds.toArray(String[]::new),
@@ -125,13 +135,24 @@ public final class QDelimitedMatrixSource implements QMatrixRowSource {
     private final Path path;
     private final char[] delimiters;
     private final String commentMarkers;
+    private final BasicFileAttributes sourceAttributes;
     private final QMatrixRowSource.Metadata metadata;
 
     public QDelimitedMatrixSource(Path path, char[] delimiters, String commentMarkers) throws IOException {
         this.path = path.toAbsolutePath().normalize();
         this.delimiters = delimiters.clone();
         this.commentMarkers = commentMarkers;
+        sourceAttributes = Files.readAttributes(this.path, BasicFileAttributes.class);
         metadata = scanMetadata();
+        validateSourceIdentity();
+    }
+
+    private void validateSourceIdentity() throws IOException {
+        BasicFileAttributes current = Files.readAttributes(path, BasicFileAttributes.class);
+        if (current.size() != sourceAttributes.size()
+            || !current.lastModifiedTime().equals(sourceAttributes.lastModifiedTime())
+            || !java.util.Objects.equals(current.fileKey(), sourceAttributes.fileKey()))
+            throw new IOException("Matrix source changed during analysis: " + path);
     }
 
     @Override

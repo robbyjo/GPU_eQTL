@@ -198,6 +198,53 @@ class QConditionalSkatPipelineTest {
         }
     }
 
+    @Test void constantPrespecifiedBurdenPreservesTargetScoreAndDegreesOfFreedom(@TempDir Path dir) throws Exception {
+        fixture(dir);
+        checkConstantBurden(dir);
+    }
+
+    @Test void fractionalPrespecifiedBurdenAlsoPreservesTargetScoreAndDegreesOfFreedom(@TempDir Path dir) throws Exception {
+        fixture(dir);
+        Path genotype=dir.resolve("genotype.csv");
+        var rows=Files.readAllLines(genotype);
+        for (int i : new int[]{2,3}) {
+            String[] calls=rows.get(i).split(",");
+            assertEquals("1",calls[4]);
+            calls[4]="0.001";
+            rows.set(i,String.join(",",calls));
+        }
+        Files.write(genotype,rows);
+        checkConstantBurden(dir);
+    }
+
+    private static void checkConstantBurden(Path dir) throws Exception {
+        Path members=dir.resolve("sets.tsv"),seeds=dir.resolve("seeds.tsv");
+        Files.writeString(members,"SET_ID\tVARIANT_ID\tREF\tALT\tEFFECT_ALLELE\n"
+            +"target\t1:100:A:C\tA\tC\tC\n"
+            +"pair\t1:2600:A:C\tA\tC\tC\npair\t1:2700:G:T\tG\tT\tG\n");
+        Files.writeString(seeds,"Trait_ID\tSet_ID\ntrait.1\tpair\n");
+        var args=options(dir,"base.csv");
+        for(String key:List.of("--window-size","--window-stride")) {
+            int i=args.indexOf(key);
+            args.subList(i,i+2).clear();
+        }
+        args.addAll(List.of("--variant-sets",members.toString()));
+        execute(args);
+        args.set(args.indexOf("--output")+1,dir.resolve("adjusted.csv").toString());
+        condition(args,dir,false);
+        args.addAll(List.of("--skat-conditioning","burden","--skat-conditioning-windows",seeds.toString()));
+        execute(args);
+        var selected=Files.readAllLines(dir.resolve("adjusted.csv"));
+        assertEquals(2,selected.size());
+        assertTrue(selected.get(1).startsWith("\"target\",\"trait.1\",cis,1,"));
+        checkScore(selected.get(0),selected.get(1),Files.readAllLines(dir.resolve("base.csv")),"target");
+        var header=List.of(selected.get(0).split(","));
+        var row=selected.get(1).split(",");
+        assertEquals("95",row[header.indexOf("N")]);
+        assertEquals("0",row[header.indexOf("Added_fixed_rank")]);
+        assertEquals("88",row[header.indexOf("Null_residual_DF")]);
+    }
+
     @Test void prescribedFlankIsAdjustedBeforeStrongerLeadAndBindsResume(@TempDir Path dir) throws Exception {
         fixture(dir);
         var reference=options(dir,"reference.csv");

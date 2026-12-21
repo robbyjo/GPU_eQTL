@@ -27,7 +27,7 @@ final class QCheckpointArchive {
     static QCheckpointArchive openIfPresent(Path directory, String signature, int count) throws IOException {
         Path path = directory.resolve(NAME);
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return null;
-        return new QCheckpointArchive(path, signature, count, validate(path, signature, count, null));
+        return new QCheckpointArchive(path, signature, count, validate(path, signature, count, null, null));
     }
 
     boolean contains(int block) { return hashes.containsKey(block) && Files.isRegularFile(path); }
@@ -45,9 +45,9 @@ final class QCheckpointArchive {
         } catch (Throwable error) { zip.close(); throw error; }
     }
 
-    void copyVerifiedParts(Path directory, OutputStream destination) throws IOException {
+    void copyVerifiedParts(Path directory, OutputStream destination, QAnalysisCheckpoint.PartCopier copier) throws IOException {
         for (int block = 0; block < count; block++) verifyLoosePart(directory, block);
-        if (!hashes.equals(validate(path, signature, count, destination)))
+        if (!hashes.equals(validate(path, signature, count, destination, copier)))
             throw new IOException("Packed checkpoint changed while open: " + path);
     }
 
@@ -70,7 +70,7 @@ final class QCheckpointArchive {
             try {
                 write(temporary, directory, signature, count);
                 try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) { channel.force(true); }
-                Map<Integer, String> hashes = validate(temporary, signature, count, null);
+                Map<Integer, String> hashes = validate(temporary, signature, count, null, null);
                 Path published = directory.resolve(NAME);
                 // The pooled caller owns the checkpoint lock. Publish before removing any source part.
                 try { Files.move(temporary, published, StandardCopyOption.ATOMIC_MOVE); }
@@ -113,7 +113,8 @@ final class QCheckpointArchive {
         }
     }
 
-    private static Map<Integer, String> validate(Path path, String signature, int count, OutputStream copy) throws IOException {
+    private static Map<Integer, String> validate(Path path, String signature, int count, OutputStream copy,
+            QAnalysisCheckpoint.PartCopier copier) throws IOException {
         requireRegular(path);
         try (ZipFile zip = new ZipFile(path.toFile())) {
             Set<String> names = new HashSet<>();
@@ -140,7 +141,12 @@ final class QCheckpointArchive {
                     throw new IOException("Invalid packed checkpoint part: " + block);
                 CRC32 crc = new CRC32(); String actual;
                 try (InputStream raw = zip.getInputStream(entry); CheckedInputStream in = new CheckedInputStream(raw, crc)) {
-                    actual = hash(in, copy);
+                    if (copier == null) actual = hash(in, copy);
+                    else {
+                        MessageDigest digest = sha256();
+                        copier.copy(block, new DigestInputStream(in, digest), copy);
+                        actual = HexFormat.of().formatHex(digest.digest());
+                    }
                 }
                 if (!expected.equals(actual) || crc.getValue() != entry.getCrc())
                     throw new IOException("Packed checkpoint part checksum mismatch: " + block);
@@ -155,11 +161,14 @@ final class QCheckpointArchive {
             throw new IOException("Expected a regular checkpoint file: " + path);
     }
 
+    private static MessageDigest sha256() {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+
     private static String hash(InputStream in, OutputStream copy) throws IOException {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256"); byte[] buffer = new byte[65536]; int read;
-            while ((read = in.read(buffer)) != -1) { digest.update(buffer, 0, read); if (copy != null) copy.write(buffer, 0, read); }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        MessageDigest digest = sha256(); byte[] buffer = new byte[65536]; int read;
+        while ((read = in.read(buffer)) != -1) { digest.update(buffer, 0, read); if (copy != null) copy.write(buffer, 0, read); }
+        return HexFormat.of().formatHex(digest.digest());
     }
 }

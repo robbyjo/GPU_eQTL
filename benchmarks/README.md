@@ -37,11 +37,11 @@ Build the application JAR, then run from the repository root on a POSIX shell:
 
 ```sh
 mkdir -p /tmp/pooled-rotation-classes
-javac --release 17 -cp target/gpu-eqtl-1.9.4.6-all.jar \
+javac --release 17 -cp target/gpu-eqtl-1.9.4.7-all.jar \
   -d /tmp/pooled-rotation-classes \
   benchmarks/gov/nih/eqtl/PooledRotationBenchmark.java
 java -Xmx4g -Deqtl.cpu.blas=openblas -Deqtl.cpu.threads=4 \
-  -cp /tmp/pooled-rotation-classes:target/gpu-eqtl-1.9.4.6-all.jar \
+  -cp /tmp/pooled-rotation-classes:target/gpu-eqtl-1.9.4.7-all.jar \
   gov.nih.eqtl.PooledRotationBenchmark 4096 5
 ```
 
@@ -57,6 +57,15 @@ To compare one worker with four on the current predictor-first implementation,
 append a third argument, for example `PooledRotationBenchmark 1024 7 4`.
 This mode checks equal output digests and alternates the order of serial and
 threaded runs. Omit the third argument to run the historical traversal comparison.
+
+# Partial GPU tiles
+
+To compare GPU transfers on a partial tile, build the application and tests and run
+`gov.nih.gpu.GpuBackendBenchmark 1024 2048 512 512` with `target/test-classes` and the
+shaded JAR on the classpath. The arguments are sample count, square tile capacity,
+submitted trait rows and submitted variant columns. Repeat with `1024 2048 2048 2048`
+as a full-tile control. Each backend runs three warm-ups, nine timed calls and a
+separate profiled call that checks all four active corners against scalar FP64.
 
 # Checkpoint assembly
 
@@ -76,9 +85,20 @@ java -Xmx256m -cp /tmp/assembly-classes gov.nih.eqtl.CheckpointAssemblyBenchmark
 Use `false` for loose parts. Use a fresh directory per invocation and compile
 the same harness against each revision when comparing assembly times.
 
+For pooled results, use the model-bound digest index and a larger synthetic
+payload. This harness checks the SHA-256 of each assembled result outside the
+timed section. Run it once with `true` and once with `false` in fresh directories.
+
+```sh
+javac --release 17 -cp target/classes -d /tmp/assembly-classes \
+  benchmarks/gov/nih/eqtl/PooledAssemblyBenchmark.java
+java -Xmx128m -cp /tmp/assembly-classes:target/classes gov.nih.eqtl.PooledAssemblyBenchmark \
+  "$(mktemp -d)" 256 5 true
+```
+
 # Complete conditional trans CPU timing
 
-Run `python benchmarks/conditional-trans-row-workers.py --jar target/gpu-eqtl-1.9.4.6-all.jar`
+Run `python benchmarks/conditional-trans-row-workers.py --jar target/gpu-eqtl-1.9.4.7-all.jar`
 from the repository root. The harness generates synthetic genotypes and phenotypes
 from the public design fixture and imports the unique signals from a preceding
 fixed-null cis fit. It warms each worker setting, alternates full CLI invocations,

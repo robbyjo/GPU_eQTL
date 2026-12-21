@@ -33,6 +33,11 @@ public interface GpuContext extends GpuResource {
 		compileKernel(source, kernelName);
 	}
 
+	/**
+	 * Multiply row-major matrices, with global work size {columns, rows}.
+	 * Input B and the returned array keep stride widthB. The result has
+	 * outputElements entries, zero outside the submitted work rectangle.
+	 */
 	double[] executeDoubleKernel(
 		double[] inputA,
 		double[] inputB,
@@ -55,6 +60,7 @@ public interface GpuContext extends GpuResource {
 			activeVariants, variantCapacity, plan, meanFill, patternsPerBatch, workGroupSize);
 	}
 
+	/** FP32 counterpart of executeDoubleKernel with the same stride and padding contract. */
 	default float[] executeFloatKernel(
 		float[] inputA,
 		float[] inputB,

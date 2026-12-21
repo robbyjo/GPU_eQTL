@@ -97,7 +97,7 @@ class QConditionalSkatScanTest {
             var ids=raw.indexedRowIds();
             for(int j=0;j<ids.length;j++) index.put(ids[j],j);
             // This budget cannot fit even one dense row. All six sparse rows must remain resident.
-            var data=new QConditionalSkatData(raw,order,index,mask,QSetTestPolicy.unfiltered(QMissingValuePolicy.MEAN),.01,3200);
+            var data=new QConditionalSkatData(raw,order,index,mask,QSetTestPolicy.unfiltered(QMissingValuePolicy.MEAN),.01,3200,"svd");
             var flank=data.prepare(list,Set.of()).get(0);
             assertEquals(6,flank.carriers());
             double[][] reconstructed=flank.condition().dosages();
@@ -108,7 +108,7 @@ class QConditionalSkatScanTest {
             }
             data.prepare(list,Set.of(ids[0]));
             assertEquals(6,raw.indexedReadStatistics().selectedRows());
-            var disabled=new QConditionalSkatData(raw,order,index,mask,QSetTestPolicy.unfiltered(QMissingValuePolicy.MEAN),.01,0);
+            var disabled=new QConditionalSkatData(raw,order,index,mask,QSetTestPolicy.unfiltered(QMissingValuePolicy.MEAN),.01,0,"svd");
             disabled.prepare(list,Set.of());
             disabled.prepare(list,Set.of());
             assertEquals(18,raw.indexedReadStatistics().selectedRows());

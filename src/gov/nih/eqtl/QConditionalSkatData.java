@@ -105,18 +105,20 @@ final class QConditionalSkatData {
     private final int[] columns, mask;
     private final Map<String,Integer> indexes;
     private final QSetTestPolicy policy;
+    private final boolean burden;
     private final double ceiling;
     private final long budget;
     private final LinkedHashMap<Allele,Row> cache = new LinkedHashMap<>(32, 0.75f, true);
     private long bytes;
 
     QConditionalSkatData(QRawMatrixCache raw, int[] columns, Map<String,Integer> indexes, int[] mask,
-            QSetTestPolicy policy, double ceiling, long budget) {
+            QSetTestPolicy policy, double ceiling, long budget, String conditioning) {
         this.raw = raw;
         this.columns = columns;
         this.indexes = indexes;
         this.mask = mask;
         this.policy = policy;
+        this.burden = "burden".equals(conditioning);
         this.ceiling = ceiling;
         this.budget = Math.min(budget, Runtime.getRuntime().maxMemory()/8);
     }
@@ -189,7 +191,9 @@ final class QConditionalSkatData {
         }
         double mac = Math.min(sum, 2.0*calls-sum), maf = mac/(2.0*calls);
         if (!(maf > 0 && maf < ceiling && policy.includes(maf, mac))) return EXCLUDED;
-        double[] dosage = QPooledSkatTile.centered(full, mask, allele.alt, policy.predictorMissing());
+        double[] dosage = burden && !allele.alt
+            ? centeredBurdenRef(full, mask, policy.predictorMissing())
+            : QPooledSkatTile.centered(full, mask, allele.alt, policy.predictorMissing());
         if (dosage == null) return EXCLUDED;
         boolean minorAlt = sum <= calls;
         BitSet carriers = new BitSet();
@@ -198,6 +202,20 @@ final class QConditionalSkatData {
             if (!QMissingnessScan.isMissing(value) && (minorAlt ? value > 0 : value < 2)) carriers.set(i);
         }
         return new Row(new Dosage(dosage), new Carriers(carriers));
+    }
+
+    static double[] centeredBurdenRef(double[] full, int[] mask, QMissingValuePolicy missing) {
+        // Zero replaces a missing dosage for either effect allele, so the two dosages
+        // cease to be complements when a missing call participates in this mask.
+        if (missing == QMissingValuePolicy.ZERO) {
+            for (int index : mask) if (QMissingnessScan.isMissing(full[index]))
+                return QPooledSkatTile.centered(full, mask, false, missing);
+        }
+        // Center before reversing the allele. Subtracting tiny fractional DS from two
+        // first can create a spurious fixed effect when opposite terms should cancel.
+        double[] dosage = QPooledSkatTile.centered(full, mask, true, missing);
+        if (dosage != null) for (int i = 0; i < dosage.length; i++) dosage[i] = -dosage[i];
+        return dosage;
     }
 
     private static long bytes(Row row) {

@@ -2674,3 +2674,89 @@ Removed only the verified unused target directory after both development package
 - Clean gate `.\scripts\verify-release.ps1 -Platform universal`, wrapper offline with the external BCF fixture, four native CPU threads and a private java.io.tmpdir. Maven used Eclipse Adoptium 21.0.4, target 17. Exact packaged JUnit used Oracle Corporation 25. Both passed 421 of 425, with 4 optional oneMKL skips and zero failures/errors. CPU/CUDA/OpenCL devices and driver details are recorded in the public receipt.
 - `py -3 -B benchmarks/conditional-skat.py --jar $jar --output-dir $fixture --pairs 2` checked planted cis/trans selection and all output/audit rows in six complete scans. Shared and direct read 325 and 1257 indexed rows, respectively. `benchmarks/conditional-rotation-cache.py` compared the official old/new packages on a partially resident locus; cache-profile rows/hits and per-backend hashes are in the receipt. The four v1.9.4.5 checkpoint fixtures resumed and fresh serial, parallel and streaming outputs matched the previous JAR. Dense R GLS maximum absolute difference 1.14e-13.
 - Published the release verification record and linked it from Updates and the release notes. Cleanup removed 2833 disposable files (240778430 bytes), with protected artifacts and test evidence verified. Next step is protected receipt CI and final Pages readback.
+
+
+## 2026-12-21T00:36:28.4630567-05:00 — Audit matrix inputs, conditional SKAT, checkpoint publication and compute backends
+
+- Baseline `8d2b7547cb3e774063bccd9cec24a45b02a30be9` (local master and github/master, v1.9.4.6 verification), isolated topic `codex/audit-20261221`. The root checkout is the older `9161aac` cleanup branch with pending changes. Its files, index, worktrees and original dependencies were left alone. Goal was to identify and fix correctness issues and measure safe optimizations. See [audit findings and migration notes](docs/AUDIT_2026-12-21.md).
+- QConditionalSkatNull and QConditionalSkatRunner now test the residual burden against a per-window cancellation bound before normalization. An opposite-allele constant burden spuriously consumed a degree of freedom on the original implementation. The 95-observation regression changed the target statistic from 27.65132 to 27.05304 on that revision. Corrected output matches marginal SKAT with rank increment zero and 88 residual DF. Only conditional burden moves to execution v3. Use fresh paths for those results and checkpoints. SVD/kernel execution v2 and compatible immutable pooled baseline nulls are preserved.
+- QDelimitedMatrixSource checks size, modification time, file key and row count across passes. QLocalPatternImputedSource, QPolicyMatrixSource, QPatternVariantSource and QeQTLAnalysis keep donors and fallback means inside the selected columns, leave raw VCF/BCF QC before filling, and bind local-pattern v2 plus flank count to prepared/result state. Use fresh local-pattern result/checkpoint paths. With missing genotypes and dynamic exact patterns, local donors need pattern-outer within the configured limit. Genotype-outer now rejects this incompatible request before computation, including auto selection of that scheduler. Previous CSV behavior could use excluded donors, and the VCF path could treat local-pattern as error. Mean/zero and compatible raw cache behavior are preserved.
+- QAnalysisPaths and all matrix runners share checkpoint resolution and protect report destinations, including pooled owner and recovery state, pattern QC and variant QC signature directories. QVariantQcCheckpoint writes ASCII digits, reads legacy localized digits, rejects missing/duplicate parts and checks export counts before publication. Removed a duplicate QVariantMatrixSource identity check. QAnalysisCheckpoint, QCheckpointArchive and QPooledResultCheckpoint verify the model-bound digest during assembly, preserving CRC, archive SHA, loose-copy conflict and prior-output protections without a per-part ZIP reopen. Storage formats are unchanged.
+- GpuMatrixTile, GpuContext, CpuContext, CudaGpuContext and JoclGpuContext check rectangles and maintain strides. Active transfers avoid surplus traffic and stale OpenCL padding. CpuBackend and CpuSpectralLinearAlgebra parse engine names and positive decimal thread counts consistently. The project retains FP64 by default, opt-in approximate FP32, CPU rank decisions and unchanged thresholds. Updated focused tests, GpuBackendBenchmark, PooledAssemblyBenchmark, benchmarks/README.md, docs/USER_GUIDE.md and docs/POOLED_SKAT.md.
+
+### Local verification
+
+PowerShell in the audit worktree, using the cached Maven repository and the external synthetic bcftools fixture. The final Maven Surefire XML, separate packaged JVM and benchmark probes all reported Eclipse Adoptium 21.0.4. Compilation targeted Java 17. Windows 11, NVIDIA GeForce RTX 2080 driver 621.47, CUDA Runtime 12.6, CUDA driver API 13.5, OpenCL 3.0 CUDA, OpenBLAS 0.3.34, portable Java and the optional oneMKL profile ran.
+
+```powershell
+$ErrorActionPreference="Stop"
+$evidence=Join-Path $PWD '.dependencies'
+$env:TEMP=$env:TMP=Join-Path $evidence 'temp'
+New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+$bcf=(Resolve-Path '../v1946/qualification/exact-jar-v1pske5b/external-bcftools.bcf').Path
+$flags=@('-o','-B','--no-transfer-progress','-Dmaven.repo.local=C:\Users\User\.m2\repository','-Deqtl.cpu.threads=4',"-Deqtl.test.bcf=$bcf","-Djava.io.tmpdir=$env:TEMP")
+.\mvnw.cmd @flags '-Dtest=QAnalysisPathsTest,QConditionalSkatRankTest,QConditionalSkatPipelineTest,QConditionalSkatNullTest,QDelimitedMatrixSourceTest,QVariantMatrixSourceTest,GpuKernelIntegrationTest' test
+.\mvnw.cmd @flags '-Deqtl.cpu.blas=java' '-Dtest=QConditionalSkatRankTest,QConditionalSkatNullTest,QConditionalSkatPipelineTest,QPooledResultCheckpointTest,QAnalysisCheckpointTest,QCheckpointArchiveTest,GpuMatrixTileTest,GpuKernelIntegrationTest' test
+.\mvnw.cmd @flags -Pcpu-mkl-windows-x86_64 '-Dtest=CpuBackendTest,GpuKernelIntegrationTest,GpuMatrixTileTest,QConditionalSkatRankTest,QConditionalSkatNullTest,QConditionalSkatPipelineTest' test
+.\mvnw.cmd @flags clean package
+$java=Join-Path $env:JAVA_HOME 'bin/java.exe'
+$jar=(Resolve-Path target/gpu-eqtl-1.9.4.6-all.jar).Path
+& $java -version
+& $java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' -jar $jar --printbackendinfo
+& $java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' -jar $jar --backend opencl --printbackendinfo
+& $java "-Djava.io.tmpdir=$env:TEMP" "-Deqtl.test.bcf=$bcf" '-Deqtl.cpu.threads=4' '-Deqtl.test.mkl=false' -cp "..\junit-platform-console-standalone-1.13.4.jar;target\test-classes;$jar" org.junit.platform.console.ConsoleLauncher execute --disable-ansi-colors --details=summary --scan-class-path=target/test-classes --reports-dir=.dependencies/packaged-reports
+git diff --cached --check
+```
+
+- Baseline regressions are in `baseline.log`, `regression-baseline.log`, `io-before.log`, `masks-before.log` and `qc-before.log`. The combined early Maven run overlapped I/O corrections. Separate ConsoleLauncher runs against saved original production classes confirmed both CSV mutations, header-only localized QC, wrong fallback mean, failed VCF local fill, altered target statistic, incomplete QC export and destination overlap. The GPU reference and checkpoint tests also exposed stale OpenCL padding, excess copies and unguarded paths. The corrected focused runs completed 76 and 61 tests respectively with three optional oneMKL skips apiece and no failures. Totals come from each Maven log because the second incremental Surefire directory also held earlier suites. The separate oneMKL gate passed all 48 tests.
+- Initial universal gate completed 441 tests with four optional skips. After final variant QC checks, clean package completed 444 tests, 440 passed and four oneMKL-only skips, zero failures/errors. Exact shaded JAR repeated all 444 with the same four optional aborts and no failures. Python zipfile checks confirmed all nine notices byte-for-byte, all 420 gov/nih classes identical to compiled Java 17 classes, and the custom CSV reader. Verification JAR size 151027226 bytes, SHA-256 `1b47cbfaf4274719529a4acc3e56d639598e0914906e8729b9d35b396ed1bd55`. No version bump or distribution.
+
+### Performance and cleanup
+
+```powershell
+# $cp was the Surefire java.class.path. For the old JVMs replace target\classes with the saved baseline classes.
+$javac=Join-Path $env:JAVA_HOME 'bin/javac.exe'
+$bench=(New-Item -ItemType Directory -Path .dependencies/bench -Force).FullName
+& $javac --release 17 -d $bench -cp $cp benchmarks/gov/nih/eqtl/PooledAssemblyBenchmark.java test/gov/nih/gpu/GpuBackendBenchmark.java
+# For each classpath $path in old/new then new/old order, use distinct $tag per run, $packed true/false and $n 512/2048.
+& $java -Xmx128m "-Djava.io.tmpdir=$env:TEMP" -cp "$bench;$path" gov.nih.eqtl.PooledAssemblyBenchmark "$bench/$tag" 256 5 $packed
+& $java -Xmx1g "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' -cp "$bench;$path" gov.nih.gpu.GpuBackendBenchmark 1024 2048 $n $n
+```
+
+- Synthetic signed assembly medians fell from 334.575 to 173.206 ms packed and 183.815 to 138.876 ms loose. All results had identical 25313288-byte payloads and SHA-256 `e1b1ad0c1c47721249fa9406162003198b020721adc9de7402966dfaa7a83b36`. Partial FP64 tiles transferred 10 MiB instead of 64 MiB. CUDA 16.38 to 9.60 ms and OpenCL 13.15 to 6.01 ms, with four corners scalar-checked per profiled call. Full CUDA was nearly level and full OpenCL about 2% slower. CPU control varied from 52.59 to 58.22 ms partial and 127.98 to 111.51 ms full. Shared host load was uncontrolled. No cohort speedup or calibration claim.
+- Verified 448 evidence files byte-for-byte in ignored `.dependencies/verification.zip` (999905 bytes, SHA-256 `1ac8b8557ae8ad489f9e581aa945d5919b027198cb3e6aa95bfed58356c6cfb7`). After checking active Java users, Git tracking, absolute paths, nested reparse points, duplicate dependency hashes and synthetic benchmark contents, removed 9247 disposable files, 684764927 logical bytes including archived copies. Scope was this worktree's two build roots, private temp, benchmark payloads, copied classes, reports and duplicate JLinAlg/JDistlib downloads. See ignored `.dependencies/cleanup.json`. Intermediate clean package also recycled 2610 generated files totaling 170117606 bytes. Original inputs, scientific results, release receipts and other worktrees were preserved.
+- Limits and next step. CSV identity checks cannot detect every same-size edit with preserved metadata. Other vendors, OpenCL 1.0, multi-GPU, hosted Linux/Java 17 and full cohorts were not requalified. Review through the protected master PR workflow and run representative independent validation before deployment. No GitHub submission, merge, release or deployment was made.
+
+
+## 2026-12-21T08:44:01.4028566-05:00 — Prepare GPU eQTL v1.9.4.7
+
+Baseline 8d2b7547 (protected master), audit cf2b0ba4. Prepare the requested PR, tested merge and stable release. Updated pom.xml, QeQTLAnalysis, both verify-release scripts, AGENTS.md, CHANGELOG.md, benchmarks/README.md and the guides, checklist, release notes and Pages under docs/. Added conditional burden REF centering in QConditionalSkatData and QConditionalSkatSelection and pipeline, rank and scan tests. Only burden uses this reversal on complete or mean-filled data. Preserve missing ZERO effect-specific dosages and SVD/kernel v2. QAnalysisPaths and its test also protect an explicit checkpoint when no association output is set. Use fresh result/checkpoint paths for burden v3 and local-pattern. Preserve earlier outputs.
+
+Windows x64, RTX 2080 driver 621.47, CUDA runtime 12.6, OpenCL 3.0. Eclipse Adoptium 21.0.4 from Surefire, same JDK for direct probes, Java 17 target. Commands from this worktree, with the previously checked external BCF:
+```powershell
+$ErrorActionPreference="Stop"
+$evidence=Join-Path $PWD '.dependencies/v1947'
+$env:TEMP=$env:TMP=Join-Path $evidence 'temp'
+New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+$bcf=(Resolve-Path '../v1946/qualification/exact-jar-v1pske5b/external-bcftools.bcf').Path
+$flags=@('-o','-B','--no-transfer-progress','-Dmaven.repo.local=C:\Users\User\.m2\repository','-Deqtl.cpu.threads=4',"-Deqtl.test.bcf=$bcf","-Djava.io.tmpdir=$env:TEMP")
+$env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+$env:MAVEN_ARGS= $flags -join ' '
+.\mvnw.cmd -Pcpu-mkl-windows-x86_64 '-Dtest=CpuBackendTest,GpuKernelIntegrationTest,GpuMatrixTileTest,QConditionalSkatRankTest,QConditionalSkatNullTest,QConditionalSkatPipelineTest' test
+$before=(New-Item -ItemType Directory -Path "$evidence/before" -Force).FullName
+[xml]$xml=Get-Content target-mkl-windows-x86_64/surefire-reports/TEST-gov.nih.eqtl.QConditionalSkatPipelineTest.xml -Raw
+$cp=($xml.testsuite.properties.property | Where-Object name -eq 'java.class.path').value
+javac --release 17 -d $before -cp $cp test/gov/nih/eqtl/QConditionalSkatPipelineTest.java
+if ($LASTEXITCODE){throw 'compile failed'}
+java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' -cp "..\junit-platform-console-standalone-1.13.4.jar;$before;$cp" org.junit.platform.console.ConsoleLauncher execute --disable-ansi-colors --details=summary -m 'gov.nih.eqtl.QConditionalSkatPipelineTest#fractionalPrespecifiedBurdenAlsoPreservesTargetScoreAndDegreesOfFreedom(java.nio.file.Path)' *> "$evidence/fractional-before.log"
+.\mvnw.cmd -Pcpu-mkl-windows-x86_64 '-Dtest=CpuBackendTest,GpuKernelIntegrationTest,GpuMatrixTileTest,QConditionalSkatRankTest,QConditionalSkatNullTest,QConditionalSkatPipelineTest' test
+[xml]$xml=Get-Content target-mkl-windows-x86_64/surefire-reports/TEST-gov.nih.eqtl.QConditionalSkatPipelineTest.xml -Raw
+$xml.testsuite.properties.property | Where-Object name -in @('java.version','java.vendor') | Select-Object name,value | Format-Table
+$cp=($xml.testsuite.properties.property | Where-Object name -eq 'java.class.path').value
+$focused=(New-Item -ItemType Directory -Path "$evidence/focused" -Force).FullName
+javac --release 17 -d $focused -cp $cp src/gov/nih/eqtl/QAnalysisPaths.java test/gov/nih/eqtl/QAnalysisPathsTest.java
+if ($LASTEXITCODE){throw 'compile failed'}
+java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' '-Deqtl.cpu.blas=java' -cp "..\junit-platform-console-standalone-1.13.4.jar;$focused;$cp" org.junit.platform.console.ConsoleLauncher execute --disable-ansi-colors --details=summary -c gov.nih.eqtl.QAnalysisPathsTest -c gov.nih.eqtl.QConditionalSkatRankTest -c gov.nih.eqtl.QConditionalSkatPipelineTest *> "$evidence/extra-focused.log"
+```
+
+The initial profile passed 48/48. Against those classes the added 0.001 dosage regression failed as expected (target statistic 27.053035503982436 vs 27.651322286198138). After correction 50/50 passed in the profile and 18/18 passed in the Java-selected console run including the additional path check. Bash -n, PowerShell parser, node --check docs/site.js and git diff --check passed. Retain build evidence under .dependencies/v1947 until the clean build, full packaged rerun, protected checks and publication. Record the released asset identity and scoped cleanup in the verification follow-up. No claim of cohort calibration or other-host native performance.

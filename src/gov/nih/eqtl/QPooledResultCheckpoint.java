@@ -39,6 +39,7 @@ final class QPooledResultCheckpoint implements AutoCloseable {
         }
     }
 
+    private static final byte[] EMPTY_RECORD = new byte[32];
     private final QAnalysisCheckpoint parts;
     private final FileChannel digests;
     private final Path index,retainedDirectory;
@@ -76,8 +77,8 @@ final class QPooledResultCheckpoint implements AutoCloseable {
         }catch(Throwable error){channel.close();throw error;}
     }
     boolean isComplete(int block)throws IOException {
-        requireBlock(block);byte[] expected=record(block);boolean empty=true;for(byte b:expected)empty&=b==0;
-        if(empty){if(parts.isPacked())throw new IOException("Packed pooled checkpoint digest record is missing: "+block);return false;}
+        requireBlock(block);byte[] expected=record(block);
+        if(Arrays.equals(expected,EMPTY_RECORD)){if(parts.isPacked())throw new IOException("Packed pooled checkpoint digest record is missing: "+block);return false;}
         if(!parts.isComplete(block))throw new IOException("Committed pooled checkpoint part is missing: "+block);
         if(!MessageDigest.isEqual(expected,digest(block,parts.openPart(block))))throw new IOException("Pooled checkpoint part checksum mismatch: "+block);
         return true;
@@ -102,8 +103,7 @@ final class QPooledResultCheckpoint implements AutoCloseable {
             writeBlock(block,action);
             return;
         }
-        var hash=MessageDigest.getInstance("SHA-256");
-        hash.update((signature+":"+block+":").getBytes(StandardCharsets.UTF_8));
+        var hash=blockDigest(block);
         try (var writer=new BufferedWriter(new OutputStreamWriter(
                 new DigestOutputStream(OutputStream.nullOutputStream(),hash),StandardCharsets.UTF_8))) {
             action.write(writer);
@@ -161,8 +161,16 @@ final class QPooledResultCheckpoint implements AutoCloseable {
         }
     }
     void assemble(Path output,String header)throws IOException {
-        for(int block=0;block<count;block++)if(!isComplete(block))throw new IOException("Uncommitted pooled trait "+block);
-        parts.assemble(output,header);
+        // Bind verification to the exact bytes assembled. Packed checkpoints open one ZIP
+        // for the entire pass, retaining the archive's own CRC, SHA and loose-copy checks.
+        byte[] buffer=new byte[65536];
+        parts.assemble(output,header,(block,source,destination)->{
+            byte[] expected=record(block);
+            if (Arrays.equals(expected,EMPTY_RECORD)) throw new IOException("Uncommitted pooled trait "+block);
+            byte[] actual=copyAndDigest(block,source,destination,buffer);
+            if (!MessageDigest.isEqual(expected,actual))
+                throw new IOException("Pooled checkpoint part checksum mismatch: "+block);
+        });
     }
     void compactCompleted()throws IOException {
         for(int block=0;block<count;block++)if(!isComplete(block))throw new IOException("Cannot compact incomplete pooled checkpoint");
@@ -184,12 +192,24 @@ final class QPooledResultCheckpoint implements AutoCloseable {
     private byte[] digest(int block,Path path)throws IOException {
         return digest(block,Files.newInputStream(path));
     }
-    private byte[] digest(int block,InputStream source)throws IOException {
-        try(InputStream input=source) {
-            MessageDigest digest=MessageDigest.getInstance("SHA-256");digest.update((signature+":"+block+":").getBytes(StandardCharsets.UTF_8));
-            byte[] buffer=new byte[65536];int read;while((read=input.read(buffer))!=-1)digest.update(buffer,0,read);
-            return digest.digest();
+    private MessageDigest blockDigest(int block) {
+        try {
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            digest.update((signature+":"+block+":").getBytes(StandardCharsets.UTF_8));
+            return digest;
         }catch(NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
+    }
+    private byte[] digest(int block,InputStream source)throws IOException {
+        try(source) { return copyAndDigest(block,source,OutputStream.nullOutputStream(),new byte[65536]); }
+    }
+    private byte[] copyAndDigest(int block,InputStream input,OutputStream output,byte[] buffer)throws IOException {
+        MessageDigest digest=blockDigest(block);
+        int read;
+        while((read=input.read(buffer))!=-1) {
+            digest.update(buffer,0,read);
+            output.write(buffer,0,read);
+        }
+        return digest.digest();
     }
     private static String hexFile(Path path)throws IOException {
         try(InputStream input=Files.newInputStream(path)){MessageDigest digest=MessageDigest.getInstance("SHA-256");byte[] b=new byte[65536];int n;while((n=input.read(b))!=-1)digest.update(b,0,n);return java.util.HexFormat.of().formatHex(digest.digest());}

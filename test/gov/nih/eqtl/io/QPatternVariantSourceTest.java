@@ -53,6 +53,27 @@ class QPatternVariantSourceTest {
     }
 
     @Test
+    void localImputationUsesMaskedDonorsAndBindsFlanksOnlyToPreparedRows() throws Exception {
+        Path file = temporaryDirectory.resolve("local.csv");
+        Files.writeString(file, ",A,B,C,D\n1:1,NA,NA,NA,2\n1:2,0,2,NA,1\n1:3,0,2,0,0\n1:4,2,0,0,1\n");
+        var raw = new QDelimitedMatrixSource(file, new char[]{','}, "#");
+        int[] mask = {2,1,0};
+        var one = QPatternVariantSource.openOrBuild(temporaryDirectory, "local", raw, mask,
+            QMissingValuePolicy.LOCAL_PATTERN, false, 0, 0, false, 1);
+        var two = QPatternVariantSource.openOrBuild(temporaryDirectory, "local", raw, mask,
+            QMissingValuePolicy.LOCAL_PATTERN, false, 0, 0, false, 2);
+        assertEquals(1, one.summary().noCallVariants());
+        assertEquals(4, one.summary().missingGenotypes());
+        assertTrue(two.summary().reused());
+        assertTrue(!one.metadata().cacheSignatureTag().equals(two.metadata().cacheSignatureTag()));
+        try (var first = one.open(mask); var second = two.open(mask)) {
+            // A matches C at the nearest flank. The extra flank makes A and B tie.
+            assertArrayEquals(new double[]{0,2,0}, first.readBlock(1).values()[0], 0);
+            assertArrayEquals(new double[]{1,2,0}, second.readBlock(1).values()[0], 0);
+        }
+    }
+
+    @Test
     void appliesOptionalPatternSpecificMacFilterAfterSampleRemoval() throws Exception {
         int[] columns = {0, 1, 3};
         QPatternVariantSource filtered = QPatternVariantSource.openOrBuild(

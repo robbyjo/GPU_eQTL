@@ -12,6 +12,7 @@ import gov.nih.gpu.GpuDevice;
 import gov.nih.gpu.GpuExecutionMetrics;
 import gov.nih.gpu.GpuException;
 import gov.nih.gpu.GpuPrecision;
+import gov.nih.gpu.GpuMatrixTile;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -88,16 +89,15 @@ final class CpuContext implements GpuContext {
 		int outputElements, long localMemoryBytes, int widthA, int widthB,
 		long[] globalWorkSize, long[] localWorkSize) {
 		ensureReady(GpuPrecision.FP64);
-		validateArguments(inputA, inputB, outputElements, widthA, widthB,
-			globalWorkSize, localWorkSize);
-		int columns = Math.toIntExact(globalWorkSize[0]);
-		int rows = Math.toIntExact(globalWorkSize[1]);
+		GpuMatrixTile tile = GpuMatrixTile.checked(inputA == null ? 0 : inputA.length,
+			inputB == null ? 0 : inputB.length, outputElements, widthA, widthB,
+			globalWorkSize, localWorkSize, precision);
 		long started = profilingEnabled ? System.nanoTime() : 0;
 		double[] output = new double[outputElements];
 		long setup = elapsed(started);
 		started = profilingEnabled ? System.nanoTime() : 0;
 		try {
-			engine.multiplyDouble(inputA, inputB, output, rows, columns, widthA,
+			engine.multiplyDouble(inputA, inputB, output, tile.rows(), tile.columns(), widthA,
 				widthA, widthB, widthB, normalization, 0);
 		} catch (RuntimeException | LinkageError e) {
 			throw new GpuException("CPU association execution failed using " + engine.description(), e);
@@ -113,16 +113,15 @@ final class CpuContext implements GpuContext {
 		int outputElements, long localMemoryBytes, int widthA, int widthB,
 		long[] globalWorkSize, long[] localWorkSize) {
 		ensureReady(GpuPrecision.FP32);
-		validateArguments(inputA, inputB, outputElements, widthA, widthB,
-			globalWorkSize, localWorkSize);
-		int columns = Math.toIntExact(globalWorkSize[0]);
-		int rows = Math.toIntExact(globalWorkSize[1]);
+		GpuMatrixTile tile = GpuMatrixTile.checked(inputA == null ? 0 : inputA.length,
+			inputB == null ? 0 : inputB.length, outputElements, widthA, widthB,
+			globalWorkSize, localWorkSize, precision);
 		long started = profilingEnabled ? System.nanoTime() : 0;
 		float[] output = new float[outputElements];
 		long setup = elapsed(started);
 		started = profilingEnabled ? System.nanoTime() : 0;
 		try {
-			engine.multiplyFloat(inputA, inputB, output, rows, columns, widthA,
+			engine.multiplyFloat(inputA, inputB, output, tile.rows(), tile.columns(), widthA,
 				widthA, widthB, widthB, (float) normalization, 0);
 		} catch (RuntimeException | LinkageError e) {
 			throw new GpuException("CPU FP32 association execution failed using " + engine.description(), e);
@@ -202,26 +201,6 @@ final class CpuContext implements GpuContext {
 
 	private long elapsed(long started) {
 		return profilingEnabled ? System.nanoTime() - started : 0;
-	}
-
-	private static void validateArguments(Object inputA, Object inputB, int outputElements,
-		int widthA, int widthB, long[] globalWorkSize, long[] localWorkSize) {
-		if (inputA == null || inputB == null || outputElements <= 0 || widthA <= 0 || widthB <= 0)
-			throw new IllegalArgumentException("Matrix buffers and widths must be non-empty");
-		if (globalWorkSize == null || localWorkSize == null
-			|| globalWorkSize.length != 2 || localWorkSize.length != 2)
-			throw new IllegalArgumentException("The eQTL operation requires two-dimensional work sizes");
-		if (globalWorkSize[0] <= 0 || globalWorkSize[1] <= 0
-			|| globalWorkSize[0] > Integer.MAX_VALUE || globalWorkSize[1] > Integer.MAX_VALUE)
-			throw new IllegalArgumentException("Active work dimensions must be positive 32-bit values");
-		int inputALength = inputA instanceof double[] values ? values.length : ((float[]) inputA).length;
-		int inputBLength = inputB instanceof double[] values ? values.length : ((float[]) inputB).length;
-		long rows = globalWorkSize[1];
-		if (globalWorkSize[0] > widthB
-			|| Math.multiplyExact(rows, widthA) > inputALength
-			|| Math.multiplyExact((long) widthA, widthB) > inputBLength
-			|| Math.multiplyExact(rows, widthB) > outputElements)
-			throw new IllegalArgumentException("Work dimensions exceed the supplied eQTL matrix buffers");
 	}
 
 	private static void validateResidualization(Object values, Object q,
