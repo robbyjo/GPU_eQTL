@@ -38,8 +38,7 @@ public final class QMixedModelRunner {
         String signature = signature(config, signatureColumns, traitColumns, execution);
         requireUnchanged(config,sourceStamp);
         Path output = Path.of(config.getOutputFilename()).toAbsolutePath().normalize();
-        Path directory = config.getCheckpointDirectory() == null
-            ? Path.of(output + ".mixed-checkpoint") : Path.of(config.getCheckpointDirectory());
+        Path directory = QAnalysisPaths.checkpointDirectory(config);
         int traitCount = Math.toIntExact(traits.metadata().rowCount());
         boolean score = config.getMixedModel().equals("score");
         int blockRows = config.getGenotypeBlockRows() > 0 ? config.getGenotypeBlockRows() : 256;

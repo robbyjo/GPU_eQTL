@@ -63,6 +63,22 @@ class QMissingnessPolicyTest {
     }
 
     @Test
+    void localFallbackUsesOnlyCalledDonorsInTheRequestedMask(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("donors.csv");
+        Files.writeString(file, ",S1,S2,S3,S4,S5\n1:10:A:G,2,NA,0,1,NA\n2:10:T:C,1,1,0,2,0\n");
+        var source = new QDelimitedMatrixSource(file, cCommonDelimiter, "#");
+        var scan = QMissingnessScan.scan("predictor", source, null);
+        var local = new QLocalPatternImputedSource(source, scan, 1);
+        try (var reader = local.open(new int[]{4,3,1,2})) {
+            // S1 is outside the trait mask. The next chromosome supplies no flanks.
+            assertArrayEquals(new double[]{0.5,1,0.5,0}, reader.readBlock(1).values()[0], 0);
+        }
+        try (var reader = local.open(new int[]{1,4})) {
+            assertThrows(IllegalArgumentException.class, () -> reader.readBlock(1));
+        }
+    }
+
+    @Test
     void writesAuditableMissingnessReport(@TempDir Path directory) throws Exception {
         QDelimitedMatrixSource predictor = source(directory);
         Path traitsFile = directory.resolve("traits.csv");

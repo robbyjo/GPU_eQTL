@@ -200,6 +200,38 @@ class QTraitPatternAnalysisTest {
 	}
 
 	@Test
+	void localDonorsUseExactVcfMasksAndLeaveRawQcUnchanged(@TempDir Path directory) throws Exception {
+		Path reference = directory.resolve("mean.csv"), actual = directory.resolve("local.csv");
+		runVariantPatternAnalysis(directory.resolve("mean"), reference, "pattern", "mean");
+		runVariantPatternAnalysis(directory.resolve("local"), actual, "pattern", "local-pattern");
+		// The nearest donor for missing S1 at 1:140 is S3 with dosage 1, also the called mean.
+		// The other mask excludes S1, so its dosages need no replacement.
+		assertEquals(qcRows(Path.of(reference + ".pattern-variant-qc.tsv")),
+			qcRows(Path.of(actual + ".pattern-variant-qc.tsv")));
+		var rows = numericRows(actual);
+		assertEquals(numericRows(reference).keySet(), rows.keySet());
+		assertArrayEquals(Files.readAllBytes(reference), Files.readAllBytes(actual));
+		var entry = rows.entrySet().stream().filter(e -> e.getKey().contains(":140:")
+			&& e.getKey().endsWith("/trait_complete")).findFirst().orElseThrow();
+		double[] values = entry.getValue();
+		double rsq = 1.0 / (2 * 2.75);
+		assertEquals(rsq, values[0], 1e-12);
+		assertEquals(Math.log10(1 - Math.sqrt(rsq)), values[3], 1e-12);
+		assertEquals(4, values[4]);
+		assertEquals(2, values[5]);
+	}
+
+	@Test
+	void sharedGenotypeTileCannotUseDonorsFromOutsideTheTraitMask(@TempDir Path directory) {
+		Path output = directory.resolve("unsafe.csv");
+		var error = assertThrows(IllegalArgumentException.class, () ->
+			runVariantPatternAnalysis(directory, output, "genotype", "local-pattern"));
+		assertTrue(error.getMessage().contains("--trait-pattern-scheduler pattern"));
+		assertTrue(!Files.exists(output));
+		assertTrue(!Files.exists(directory.resolve("checkpoint")));
+	}
+
+	@Test
 	void genotypeOuterAppliesPatternSpecificMacAndMatchesPatternOuter(
 		@TempDir Path directory) throws Exception {
 		Path alignedOutput = directory.resolve("aligned.csv");

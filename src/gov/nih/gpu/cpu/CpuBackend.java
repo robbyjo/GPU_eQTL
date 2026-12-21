@@ -22,7 +22,7 @@ public final class CpuBackend implements GpuBackend {
 	private final CpuDevice device;
 
 	public CpuBackend() {
-		requestedEngine = parseEngine(System.getProperty(BLAS_PROPERTY, "auto"));
+		requestedEngine = configuredEngine();
 		device = new CpuDevice(this);
 	}
 
@@ -44,7 +44,7 @@ public final class CpuBackend implements GpuBackend {
 	}
 
 	CpuMatrixEngine openEngine() {
-		int requestedThreads = requestedThreadCount();
+		int requestedThreads = requestedThreadCount(Math.max(1, Runtime.getRuntime().availableProcessors() - 1));
 		if ("java".equals(requestedEngine))
 			return new JavaMatrixEngine();
 		if ("mkl".equals(requestedEngine)) {
@@ -77,8 +77,9 @@ public final class CpuBackend implements GpuBackend {
 		}
 	}
 
-	private static String parseEngine(String value) {
-		String normalized = value == null ? "auto" : value.trim().toLowerCase(Locale.ROOT);
+	static String configuredEngine() {
+		String value = System.getProperty(BLAS_PROPERTY, "auto");
+		String normalized = value.trim().toLowerCase(Locale.ROOT);
 		if (normalized.isEmpty()) normalized = "auto";
 		if (!("auto".equals(normalized) || "mkl".equals(normalized)
 			|| "openblas".equals(normalized) || "java".equals(normalized)))
@@ -86,10 +87,10 @@ public final class CpuBackend implements GpuBackend {
 		return normalized;
 	}
 
-	private static int requestedThreadCount() {
+	static int requestedThreadCount(int defaultCount) {
 		String configured = System.getProperty(THREADS_PROPERTY);
 		if (configured == null || configured.isBlank())
-			return Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
+			return defaultCount;
 		try {
 			int value = Integer.parseInt(configured.trim());
 			if (value <= 0)

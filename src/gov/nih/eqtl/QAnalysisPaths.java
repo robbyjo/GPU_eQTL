@@ -42,19 +42,8 @@ final class QAnalysisPaths {
             }
         }
         if (config.getProfileOutputFilename() != null) outputs.add(Path.of(config.getProfileOutputFilename()));
-        if (output != null && config.isConditionalSelection()
-                && config.getAnalysisMethod() == gov.nih.eqtl.settest.QSetTestMethod.SKAT) {
-            Path checkpoint = QConditionalSkatRunner.checkpointDirectory(config);
-            Path state = checkpoint.toFile().getCanonicalFile().toPath();
-            Path retained = Path.of(checkpoint + ".uncommitted").toFile().getCanonicalFile().toPath();
-            Path owner = Path.of(checkpoint + ".owner.lock").toFile().getCanonicalFile().toPath();
-            for (Path destination : outputs) {
-                Path path = destination.toFile().getCanonicalFile().toPath();
-                if (path.startsWith(state) || path.startsWith(retained) || path.equals(owner))
-                    throw new IllegalArgumentException("Analysis output " + destination
-                        + " overlaps conditional SKAT checkpoint " + checkpoint);
-            }
-        }
+        if (output != null) protectCheckpoint(config, outputs);
+        if (variantQc != null) protectVariantQc(config, outputs, variantQc);
         for (Path destination : outputs) {
             Path canonical = destination.toFile().getCanonicalFile().toPath();
             for (int i = 0; i < protectedPaths.size(); i++) {
@@ -66,6 +55,59 @@ final class QAnalysisPaths {
                 }
             }
             protectedPaths.add(canonical);
+        }
+    }
+
+    private static void protectVariantQc(QeQTLAnalysisConfig config, List<Path> outputs, Path variantQc) throws IOException {
+        String explicit = config.getVariantQcCheckpointDirectory();
+        Path root = Path.of(explicit == null ? variantQc + ".checkpoint" : explicit).toFile().getCanonicalFile().toPath();
+        for (Path destination : outputs) {
+            Path path = destination.toFile().getCanonicalFile().toPath();
+            // A user-specified root can contain other files. Reserve its signature subdirectories.
+            if (root.startsWith(path) || (path.startsWith(root)
+                    && path.getName(root.getNameCount()).toString().matches("[0-9a-fA-F]{64}")))
+                throw new IllegalArgumentException("Analysis output " + destination
+                    + " overlaps variant QC checkpoint " + root);
+        }
+    }
+
+    /** Resolve the same default for both preflight checks and analysis writers. */
+    static Path checkpointDirectory(QeQTLAnalysisConfig config) {
+        String explicit = config.getCheckpointDirectory();
+        if (explicit != null) return Path.of(explicit).toAbsolutePath().normalize();
+        String suffix = ".checkpoint";
+        if (config.getMixedNullFitter().equals("pedigree-block")) {
+            if (config.getAnalysisMethod().isSetTest())
+                suffix = config.isConditionalSelection() ? ".conditional-skat-checkpoint" : ".pooled-skat-checkpoint";
+            else
+                suffix = config.isConditionalSelection() ? ".conditional-checkpoint" : ".pooled-checkpoint";
+        } else if (!config.getAnalysisMethod().isSetTest() && !config.getMixedModel().equals("none")) {
+            suffix = ".mixed-checkpoint";
+        }
+        return Path.of(config.getOutputFilename() + suffix).toAbsolutePath().normalize();
+    }
+
+    private static void protectCheckpoint(QeQTLAnalysisConfig config, List<Path> outputs) throws IOException {
+        boolean pooled = config.getMixedNullFitter().equals("pedigree-block");
+        boolean set = config.getAnalysisMethod().isSetTest();
+        boolean fixed = !set && config.getMixedModel().equals("none");
+        boolean pattern = fixed && config.getTraitMissingPolicy() == QMissingValuePolicy.PATTERN;
+        if (fixed && !pattern && config.getGenotypeBlockRows() == 0 && config.getExpressionBlockRows() == 0
+                && config.getCheckpointDirectory() == null) return;
+        Path checkpoint = checkpointDirectory(config);
+        Path state = checkpoint.toFile().getCanonicalFile().toPath();
+        Path retained = pooled ? Path.of(checkpoint + ".uncommitted").toFile().getCanonicalFile().toPath() : null;
+        Path owner = pooled ? Path.of(checkpoint + ".owner.lock").toFile().getCanonicalFile().toPath() : null;
+        Path patternQc = pattern ? Path.of(checkpoint + ".pattern-qc").toFile().getCanonicalFile().toPath() : null;
+        for (Path destination : outputs) {
+            Path path = destination.toFile().getCanonicalFile().toPath();
+            if (path.startsWith(state) || state.startsWith(path)
+                    || (pooled && (path.startsWith(retained) || path.startsWith(owner)))
+                    || (pattern && path.startsWith(patternQc))) {
+                String type = pooled && set && config.isConditionalSelection() ? "conditional SKAT" : "analysis";
+                throw new IllegalArgumentException("Analysis output " + destination
+                    + " overlaps " + type + " checkpoint " + checkpoint);
+            }
         }
     }
 }

@@ -17,16 +17,16 @@ public final class CpuSpectralLinearAlgebra implements SpectralLinearAlgebra {
     private boolean closed;
 
     public CpuSpectralLinearAlgebra() {
+        // Validate the request before native discovery so auto cannot mask an invalid count.
+        String requested = CpuBackend.configuredEngine();
+        int threads = CpuBackend.requestedThreadCount(1);
         LOCK.lock();
         boolean loaded = false; int previous = 0;
         try {
-            String requested = System.getProperty("eqtl.cpu.blas", "auto");
             if (!requested.equals("java")) {
                 try {
                     Loader.load(org.bytedeco.openblas.global.openblas_full.class);
                     previous = openblas_get_num_threads();
-                    int threads = Integer.getInteger("eqtl.cpu.threads", 1);
-                    if (threads < 1) throw new IllegalArgumentException("CPU thread count must be positive");
                     openblas_set_num_threads(threads);
                     loaded = true;
                 } catch (LinkageError | RuntimeException error) {

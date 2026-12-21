@@ -10,6 +10,7 @@ package gov.nih.eqtl.io;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
@@ -33,25 +34,33 @@ public final class QLocalPatternImputedSource implements QMatrixRowSource {
     private record Row(long index, String id, double[] values, Locus locus) { }
 
     private final QMatrixRowSource source;
-    private final QMissingnessScan scan;
+    private final BitSet targets;
     private final int flanks;
     private final Metadata metadata;
 
     public QLocalPatternImputedSource(QMatrixRowSource source, QMissingnessScan scan, int flanks) {
-        if (source == null || scan == null)
-            throw new IllegalArgumentException("source and scan are required");
-        if (flanks < 1)
-            throw new IllegalArgumentException("flanks must be at least 1");
+        this(source, flanks, null);
+        if (scan == null) throw new IllegalArgumentException("missingness scan is required");
         if (source.metadata().rowCount() != scan.rowCount())
             throw new IllegalArgumentException("Source and missingness scan row counts differ");
+    }
+
+    /** Unselected variants still supply raw flanks, but need no fill (including no-call rows). */
+    QLocalPatternImputedSource(QMatrixRowSource source, int flanks, BitSet targets) {
+        if (source == null) throw new IllegalArgumentException("source is required");
+        if (flanks < 1) throw new IllegalArgumentException("flanks must be at least 1");
         this.source = source;
-        this.scan = scan;
+        this.targets = targets;
         this.flanks = flanks;
-        String tag = "local-pattern-imputation-v1;flanks=" + flanks;
+        String tag = signatureTag(flanks);
         if (source.metadata().cacheSignatureTag() != null)
             tag = source.metadata().cacheSignatureTag() + ";" + tag;
         metadata = new Metadata(source.metadata().path(), source.metadata().rowCount(),
             source.metadata().columnCount(), source.metadata().sampleIds(), tag);
+    }
+
+    public static String signatureTag(int flanks) {
+        return "local-pattern-imputation-v2-mask-mean;flanks=" + flanks;
     }
 
     @Override
@@ -96,9 +105,9 @@ public final class QLocalPatternImputedSource implements QMatrixRowSource {
                 Row center = future.pollFirst();
                 if (center == null)
                     break;
-                List<Row> neighbors = neighbors(center);
                 double[] imputed = center.values().clone();
-                impute(center, neighbors, imputed);
+                if (targets == null || targets.get(Math.toIntExact(center.index())))
+                    impute(center, imputed);
                 ids.add(center.id());
                 rows.add(imputed);
                 outputOffset++;
@@ -178,10 +187,13 @@ public final class QLocalPatternImputedSource implements QMatrixRowSource {
                 || center.locus().chromosome().equals(neighbor.locus().chromosome());
         }
 
-        private void impute(Row center, List<Row> neighbors, double[] values) {
+        private void impute(Row center, double[] values) {
+            List<Row> neighbors = null;
+            double fallback = Double.NaN;
             for (int sample = 0; sample < values.length; sample++) {
                 if (!QMissingnessScan.isMissing(values[sample]))
                     continue;
+                if (neighbors == null) neighbors = neighbors(center);
                 double bestDistance = Double.POSITIVE_INFINITY;
                 double donorSum = 0;
                 int tiedDonors = 0;
@@ -216,7 +228,9 @@ public final class QLocalPatternImputedSource implements QMatrixRowSource {
                 if (tiedDonors > 0) {
                     values[sample] = donorSum / tiedDonors;
                 } else {
-                    values[sample] = scan.rowMean(center.index());
+                    // Use only original calls in this reader's mask, never an earlier fill.
+                    if (Double.isNaN(fallback)) fallback = QPolicyMatrixSource.observedMean(center.values());
+                    values[sample] = fallback;
                     if (!Double.isFinite(values[sample]))
                         throw new IllegalArgumentException("Predictor row '" + center.id()
                             + "' has neither a local-pattern donor nor an observed row mean");

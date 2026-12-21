@@ -356,9 +356,7 @@ public class QeQTLAnalysis implements IJobOwner
 		eSNPAnalysisStreamed(genotypeCache, expressionCache, rsq0, dfo, dfe,
 			genotypeRowsPerBlock, expressionRowsPerBlock,
 			Path.of(config.getOutputFilename()),
-			config.getCheckpointDirectory() == null
-				? Path.of(config.getOutputFilename() + ".checkpoint")
-				: Path.of(config.getCheckpointDirectory()),
+			QAnalysisPaths.checkpointDirectory(config),
 			config.getResume(), config.getKeepCheckpoints(), true, false, "Association");
 	}
 
@@ -1130,9 +1128,7 @@ public class QeQTLAnalysis implements IJobOwner
 			Path setAudit = config.getSetAuditFilename() == null
 				? Path.of(config.getOutputFilename() + ".sets.tsv").toAbsolutePath().normalize()
 				: Path.of(config.getSetAuditFilename()).toAbsolutePath().normalize();
-			Path setCheckpoint = config.getCheckpointDirectory() == null
-				? Path.of(config.getOutputFilename() + ".checkpoint").toAbsolutePath().normalize()
-				: Path.of(config.getCheckpointDirectory()).toAbsolutePath().normalize();
+			Path setCheckpoint = QAnalysisPaths.checkpointDirectory(config);
 			int setTraitRows = config.getExpressionBlockRows() > 0
 				? config.getExpressionBlockRows() : 1024;
 			QSetTestEngine.run(unfilledPredictorSource, predictorColumnOrder, expressionSource,
@@ -1185,6 +1181,20 @@ public class QeQTLAnalysis implements IJobOwner
 			System.out.println("Reuse this cache by keeping the same --cache-dir, sample alignment, "
 				+ "regions, genotype field, variant-inclusion policy, and MAF/MAC settings.");
 			return;
+		}
+		QTraitPatternScheduler patternScheduler = null;
+		if (dynamicTraitPatterns) {
+			int limit = config.getMaximumTraitPatterns();
+			patternScheduler = config.getTraitPatternScheduler();
+			if (patternScheduler == QTraitPatternScheduler.AUTO)
+				patternScheduler = limit == 0 || traitScan.patterns().size() <= limit
+					? QTraitPatternScheduler.PATTERN : QTraitPatternScheduler.GENOTYPE;
+			// One shared predictor tile cannot represent a different nearest donor per mask.
+			if (patternScheduler == QTraitPatternScheduler.GENOTYPE
+					&& predictorMissing == QMissingValuePolicy.LOCAL_PATTERN && predictorScan.hasMissingValues())
+				throw new IllegalArgumentException("Exact local-pattern imputation with missing genotypes requires "
+					+ "--trait-pattern-scheduler pattern within --max-trait-patterns. "
+					+ "Genotype-outer supports mask-specific mean or zero filling.");
 		}
 		if (config.getValidateOnly()) {
 			if (configuredBlockSize <= 0 || config.getNumThreads() == 0)
@@ -1260,10 +1270,6 @@ public class QeQTLAnalysis implements IJobOwner
 				throw new IllegalArgumentException("Pattern-wise trait deletion currently supports the additive model only");
 			int maximumPatterns = config.getMaximumTraitPatterns();
 			QTraitPatternScheduler requestedScheduler = config.getTraitPatternScheduler();
-			QTraitPatternScheduler patternScheduler = requestedScheduler == QTraitPatternScheduler.AUTO
-				? ((maximumPatterns == 0 || traitScan.patterns().size() <= maximumPatterns)
-					? QTraitPatternScheduler.PATTERN : QTraitPatternScheduler.GENOTYPE)
-				: requestedScheduler;
 			System.out.println("Trait-pattern scheduler = " + patternScheduler.optionName()
 				+ (requestedScheduler == QTraitPatternScheduler.AUTO ? " (automatic)" : " (explicit)"));
 			if (patternScheduler == QTraitPatternScheduler.PATTERN) {
@@ -1480,9 +1486,7 @@ public class QeQTLAnalysis implements IJobOwner
 		throws Exception {
 		int totalBlocks = (int) ((predictorSource.metadata().rowCount()
 			+ predictorRowsPerBlock - 1) / predictorRowsPerBlock);
-		Path checkpointDirectory = config.getCheckpointDirectory() == null
-			? Path.of(output.toString() + ".checkpoint")
-			: Path.of(config.getCheckpointDirectory()).toAbsolutePath().normalize();
+		Path checkpointDirectory = QAnalysisPaths.checkpointDirectory(config);
 		String signature = genotypeOuterCheckpointSignature(predictorSource,
 			predictorColumns, traits, models, predictorRowsPerBlock, traitRowsPerBlock, dfOffset,
 			predictorMissing, frequencyScope, minimumMaf, minimumMac);
@@ -1680,9 +1684,7 @@ public class QeQTLAnalysis implements IJobOwner
 		Files.createDirectories(preparedCacheRoot);
 		Path patternQcOutput = variantPredictor
 			? Path.of(output.toString() + ".pattern-variant-qc.tsv") : null;
-		Path checkpointDirectory = config.getCheckpointDirectory() == null
-			? Path.of(output.toString() + ".checkpoint")
-			: Path.of(config.getCheckpointDirectory()).toAbsolutePath().normalize();
+		Path checkpointDirectory = QAnalysisPaths.checkpointDirectory(config);
 		try {
 			String checkpointSignature = traitPatternCheckpointSignature(predictorSource,
 				rawTraitSource, traitScan, alignment, covariateModel, thresholdType, threshold,
@@ -1747,12 +1749,14 @@ public class QeQTLAnalysis implements IJobOwner
 				QPatternVariantSource patternVariantSource = null;
 				if (variantPredictor) {
 					QMissingValuePolicy patternPolicy = predictorMissing == QMissingValuePolicy.MEAN
-						|| predictorMissing == QMissingValuePolicy.ZERO ? predictorMissing
+						|| predictorMissing == QMissingValuePolicy.ZERO
+						|| predictorMissing == QMissingValuePolicy.LOCAL_PATTERN ? predictorMissing
 						: QMissingValuePolicy.ERROR;
 					patternVariantSource = QPatternVariantSource.openOrBuild(statisticsCacheRoot,
 						suffix, predictorSource, predictorColumns, patternPolicy,
 						frequencyScope == QVariantMatrixSource.FrequencyScope.PATTERN,
-						minimumMaf, minimumMac, config.getRebuildCache());
+						minimumMaf, minimumMac, config.getRebuildCache(),
+						patternPolicy == QMissingValuePolicy.LOCAL_PATTERN ? config.getPredictorFlankCount() : 1);
 					effectivePredictorSource = patternVariantSource;
 					QPatternVariantSource.Summary stats = patternVariantSource.summary();
 					String patternQcLine = pattern.id() + "\t" + pattern.rowIndices().length + "\t"
@@ -1884,6 +1888,8 @@ public class QeQTLAnalysis implements IJobOwner
 		patternSignatureUpdate(digest, hasCovariates ? 1 : 0);
 		patternSignatureUpdate(digest, variantPredictor ? 1 : 0);
 		patternSignatureUpdate(digest, predictorColumnsAreAligned ? 1 : 0);
+		if (variantPredictor && predictorMissing == QMissingValuePolicy.LOCAL_PATTERN)
+			patternSignatureUpdate(digest, QLocalPatternImputedSource.signatureTag(config.getPredictorFlankCount()));
 		patternSignatureUpdate(digest, predictorMissing.optionName());
 		patternSignatureUpdate(digest, frequencyScope.name());
 		patternSignatureUpdate(digest, Double.doubleToLongBits(minimumMaf));

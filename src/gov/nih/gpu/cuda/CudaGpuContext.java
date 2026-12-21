@@ -16,6 +16,7 @@ import gov.nih.gpu.GpuPatternStatisticsPlan;
 import gov.nih.gpu.GpuPatternStatisticsResult;
 import gov.nih.gpu.GpuPatternStatisticsSupport;
 import gov.nih.gpu.GpuPrecision;
+import gov.nih.gpu.GpuMatrixTile;
 import gov.nih.gpu.GpuResource;
 
 import jcuda.Pointer;
@@ -156,27 +157,20 @@ final class CudaGpuContext implements GpuContext {
 			throw new GpuException("The CUDA operation was prepared for " + precision.optionName());
 		if (inputA == null || inputB == null)
 			throw new IllegalArgumentException("Kernel buffers must be non-null");
-		validateArguments(inputA.length, inputB.length, outputElements,
-			widthA, widthB, globalWorkSize, localWorkSize);
-		int activeSnpColumns = Math.toIntExact(globalWorkSize[0]);
-		int activeTraits = Math.toIntExact(globalWorkSize[1]);
-
-		long inputABytes = Math.multiplyExact((long) inputA.length, Sizeof.DOUBLE);
-		long inputBBytes = Math.multiplyExact((long) inputB.length, Sizeof.DOUBLE);
-		long outputBytes = Math.multiplyExact((long) outputElements, Sizeof.DOUBLE);
+		GpuMatrixTile tile = GpuMatrixTile.checked(inputA.length, inputB.length,
+			outputElements, widthA, widthB, globalWorkSize, localWorkSize, precision);
 		try {
 			long phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			selectDevice();
-			inputABuffer.ensureCapacity(inputABytes);
-			inputBBuffer.ensureCapacity(inputBBytes);
-			outputBuffer.ensureCapacity(outputBytes);
+			inputABuffer.ensureCapacity(tile.inputABytes());
+			inputBBuffer.ensureCapacity(tile.pitchBytes() * widthA);
+			outputBuffer.ensureCapacity(tile.pitchBytes() * tile.rows());
 			double[] output = new double[outputElements];
 			long setupNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(inputABuffer.handle(), Pointer.to(inputA), inputABytes, cudaMemcpyHostToDevice);
-			JCuda.cudaMemcpy(inputBBuffer.handle(), Pointer.to(inputB), inputBBytes, cudaMemcpyHostToDevice);
-			JCuda.cudaMemset(outputBuffer.handle(), 0, outputBytes);
+			JCuda.cudaMemcpy(inputABuffer.handle(), Pointer.to(inputA), tile.inputABytes(), cudaMemcpyHostToDevice);
+			copyRows(inputBBuffer.handle(), Pointer.to(inputB), tile, widthA, cudaMemcpyHostToDevice);
 			if (profilingEnabled)
 				JCuda.cudaDeviceSynchronize();
 			long uploadNanos = elapsed(phaseStart);
@@ -189,7 +183,7 @@ final class CudaGpuContext implements GpuContext {
 			 */
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			JCublas2.cublasDgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N,
-				activeSnpColumns, activeTraits, widthA,
+				tile.columns(), tile.rows(), widthA,
 				alpha, inputBBuffer.handle(), widthB,
 				inputABuffer.handle(), widthA,
 				beta, outputBuffer.handle(), widthB);
@@ -198,11 +192,11 @@ final class CudaGpuContext implements GpuContext {
 			long computeNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(Pointer.to(output), outputBuffer.handle(), outputBytes, cudaMemcpyDeviceToHost);
+			copyRows(Pointer.to(output), outputBuffer.handle(), tile, tile.rows(), cudaMemcpyDeviceToHost);
 			long downloadNanos = elapsed(phaseStart);
 			lastExecutionMetrics = profilingEnabled
 				? new GpuExecutionMetrics(setupNanos, uploadNanos, computeNanos, downloadNanos,
-					inputABytes + inputBBytes, outputBytes)
+					tile.uploadedBytes(), tile.downloadedBytes())
 				: GpuExecutionMetrics.EMPTY;
 			return output;
 		} catch (RuntimeException | LinkageError e) {
@@ -228,27 +222,20 @@ final class CudaGpuContext implements GpuContext {
 			throw new GpuException("The CUDA operation was prepared for " + precision.optionName());
 		if (inputA == null || inputB == null)
 			throw new IllegalArgumentException("Kernel buffers must be non-null");
-		validateArguments(inputA.length, inputB.length, outputElements,
-			widthA, widthB, globalWorkSize, localWorkSize);
-		int activeSnpColumns = Math.toIntExact(globalWorkSize[0]);
-		int activeTraits = Math.toIntExact(globalWorkSize[1]);
-
-		long inputABytes = Math.multiplyExact((long) inputA.length, Sizeof.FLOAT);
-		long inputBBytes = Math.multiplyExact((long) inputB.length, Sizeof.FLOAT);
-		long outputBytes = Math.multiplyExact((long) outputElements, Sizeof.FLOAT);
+		GpuMatrixTile tile = GpuMatrixTile.checked(inputA.length, inputB.length,
+			outputElements, widthA, widthB, globalWorkSize, localWorkSize, precision);
 		try {
 			long phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			selectDevice();
-			inputABuffer.ensureCapacity(inputABytes);
-			inputBBuffer.ensureCapacity(inputBBytes);
-			outputBuffer.ensureCapacity(outputBytes);
+			inputABuffer.ensureCapacity(tile.inputABytes());
+			inputBBuffer.ensureCapacity(tile.pitchBytes() * widthA);
+			outputBuffer.ensureCapacity(tile.pitchBytes() * tile.rows());
 			float[] output = new float[outputElements];
 			long setupNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(inputABuffer.handle(), Pointer.to(inputA), inputABytes, cudaMemcpyHostToDevice);
-			JCuda.cudaMemcpy(inputBBuffer.handle(), Pointer.to(inputB), inputBBytes, cudaMemcpyHostToDevice);
-			JCuda.cudaMemset(outputBuffer.handle(), 0, outputBytes);
+			JCuda.cudaMemcpy(inputABuffer.handle(), Pointer.to(inputA), tile.inputABytes(), cudaMemcpyHostToDevice);
+			copyRows(inputBBuffer.handle(), Pointer.to(inputB), tile, widthA, cudaMemcpyHostToDevice);
 			if (profilingEnabled)
 				JCuda.cudaDeviceSynchronize();
 			long uploadNanos = elapsed(phaseStart);
@@ -257,7 +244,7 @@ final class CudaGpuContext implements GpuContext {
 			Pointer beta = Pointer.to(new float[] { 0.0f });
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
 			JCublas2.cublasSgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N,
-				activeSnpColumns, activeTraits, widthA,
+				tile.columns(), tile.rows(), widthA,
 				alpha, inputBBuffer.handle(), widthB,
 				inputABuffer.handle(), widthA,
 				beta, outputBuffer.handle(), widthB);
@@ -266,11 +253,11 @@ final class CudaGpuContext implements GpuContext {
 			long computeNanos = elapsed(phaseStart);
 
 			phaseStart = profilingEnabled ? System.nanoTime() : 0;
-			JCuda.cudaMemcpy(Pointer.to(output), outputBuffer.handle(), outputBytes, cudaMemcpyDeviceToHost);
+			copyRows(Pointer.to(output), outputBuffer.handle(), tile, tile.rows(), cudaMemcpyDeviceToHost);
 			long downloadNanos = elapsed(phaseStart);
 			lastExecutionMetrics = profilingEnabled
 				? new GpuExecutionMetrics(setupNanos, uploadNanos, computeNanos, downloadNanos,
-					inputABytes + inputBBytes, outputBytes)
+					tile.uploadedBytes(), tile.downloadedBytes())
 				: GpuExecutionMetrics.EMPTY;
 			return output;
 		} catch (RuntimeException | LinkageError e) {
@@ -507,30 +494,15 @@ final class CudaGpuContext implements GpuContext {
 		return profilingEnabled ? System.nanoTime() - startedAtNanos : 0;
 	}
 
-	private static void validateArguments(int inputALength, int inputBLength, int outputElements,
-			int widthA, int widthB, long[] globalWorkSize, long[] localWorkSize) {
-		if (inputALength <= 0 || inputBLength <= 0 || outputElements <= 0) {
-			throw new IllegalArgumentException("Kernel buffers must be non-empty");
-		}
-		if (widthA <= 0 || widthB <= 0) {
-			throw new IllegalArgumentException("Matrix widths must be positive");
-		}
-		if (globalWorkSize == null || localWorkSize == null
-				|| globalWorkSize.length != 2 || localWorkSize.length != 2) {
-			throw new IllegalArgumentException("The eQTL operation requires two-dimensional work sizes");
-		}
-		if (globalWorkSize[0] <= 0 || globalWorkSize[1] <= 0
-				|| globalWorkSize[0] > Integer.MAX_VALUE || globalWorkSize[1] > Integer.MAX_VALUE) {
-			throw new IllegalArgumentException("Active work dimensions must be positive 32-bit values");
-		}
-		int activeSnpColumns = Math.toIntExact(globalWorkSize[0]);
-		int activeTraits = Math.toIntExact(globalWorkSize[1]);
-		long requiredInputA = Math.multiplyExact((long) activeTraits, widthA);
-		long requiredInputB = Math.multiplyExact((long) widthA, widthB);
-		long requiredOutput = Math.multiplyExact((long) activeTraits, widthB);
-		if (activeSnpColumns > widthB || requiredInputA > inputALength
-				|| requiredInputB > inputBLength || requiredOutput > outputElements)
-			throw new IllegalArgumentException("Work dimensions exceed the supplied eQTL matrix buffers");
+	// GEMM uses beta=0 and overwrites the entire submitted rectangle. Copying only
+	// this rectangle leaves host padding zero without clearing the device buffer.
+	private static void copyRows(Pointer destination, Pointer source, GpuMatrixTile tile,
+			int rows, int direction) {
+		if (tile.fullWidth())
+			JCuda.cudaMemcpy(destination, source, tile.rowBytes() * rows, direction);
+		else
+			JCuda.cudaMemcpy2D(destination, tile.pitchBytes(), source, tile.pitchBytes(),
+				tile.rowBytes(), rows, direction);
 	}
 
 	private static void validateResidualizationArguments(int valuesLength, int qLength,

@@ -16,6 +16,7 @@ import gov.nih.gpu.GpuPatternStatisticsPlan;
 import gov.nih.gpu.GpuPatternStatisticsResult;
 import gov.nih.gpu.GpuPatternStatisticsSupport;
 import gov.nih.gpu.GpuPrecision;
+import gov.nih.gpu.GpuMatrixTile;
 import gov.nih.gpu.GpuResource;
 
 import org.jocl.Pointer;
@@ -45,7 +46,9 @@ import static org.jocl.CL.clCreateKernel;
 import static org.jocl.CL.clCreateProgramWithSource;
 import static org.jocl.CL.clEnqueueNDRangeKernel;
 import static org.jocl.CL.clEnqueueReadBuffer;
+import static org.jocl.CL.clEnqueueReadBufferRect;
 import static org.jocl.CL.clEnqueueWriteBuffer;
+import static org.jocl.CL.clEnqueueWriteBufferRect;
 import static org.jocl.CL.clFinish;
 import static org.jocl.CL.clGetProgramBuildInfo;
 import static org.jocl.CL.clReleaseCommandQueue;
@@ -59,6 +62,9 @@ import static org.jocl.CL.clSetKernelArg;
 final class JoclGpuContext implements GpuContext {
 	private static final Pattern DATA_TYPE = Pattern.compile(
 		"(?m)^\\s*#define\\s+DATATYPE\\s+(float|double)\\s*$");
+	private static final Pattern BLOCK_SIZE = Pattern.compile(
+		"(?m)^\\s*#define\\s+BLOCK_SIZE\\s+(\\d+)\\s*$");
+	private int blockSize;
 	private final JoclGpuDevice device;
 	private cl_context context;
 	private cl_command_queue queue;
@@ -150,6 +156,8 @@ final class JoclGpuContext implements GpuContext {
 		kernel = clCreateKernel(program, kernelName, status);
 		JoclGpuBackend.check(status[0], "clCreateKernel");
 		this.precision = precision;
+		Matcher block = BLOCK_SIZE.matcher(source);
+		blockSize = block.find() ? Integer.parseInt(block.group(1)) : 0;
 	}
 
 	@Override
@@ -169,28 +177,21 @@ final class JoclGpuContext implements GpuContext {
 		}
 		if (precision != GpuPrecision.FP64)
 			throw new GpuException("The OpenCL kernel was compiled for " + precision.optionName());
-		if (inputA == null || inputB == null || outputElements <= 0) {
-			throw new IllegalArgumentException("Kernel buffers must be non-null and non-empty");
-		}
-		if (globalWorkSize == null || localWorkSize == null || globalWorkSize.length != 2 || localWorkSize.length != 2) {
-			throw new IllegalArgumentException("The eQTL kernel requires two-dimensional work sizes");
-		}
-
-		long inputABytes = Math.multiplyExact((long) inputA.length, Sizeof.cl_double);
-		long inputBBytes = Math.multiplyExact((long) inputB.length, Sizeof.cl_double);
-		long outputBytes = Math.multiplyExact((long) outputElements, Sizeof.cl_double);
+		GpuMatrixTile tile = GpuMatrixTile.checked(inputA == null ? 0 : inputA.length,
+			inputB == null ? 0 : inputB.length, outputElements, widthA, widthB,
+			globalWorkSize, localWorkSize, precision);
+		validateWorkGroup(tile, localWorkSize, localMemoryBytes);
 		long phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		inputABuffer.ensureCapacity(inputABytes);
-		inputBBuffer.ensureCapacity(inputBBytes);
-		outputBuffer.ensureCapacity(outputBytes);
+		inputABuffer.ensureCapacity(tile.inputABytes());
+		inputBBuffer.ensureCapacity(tile.pitchBytes() * widthA);
+		outputBuffer.ensureCapacity(tile.pitchBytes() * tile.rows());
 		double[] output = new double[outputElements];
 		long setupNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer.handle(), CL_TRUE, 0, inputABytes,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer.handle(), CL_TRUE, 0, tile.inputABytes(),
 			Pointer.to(inputA), 0, null, null), "clEnqueueWriteBuffer(inputA)");
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer.handle(), CL_TRUE, 0, inputBBytes,
-			Pointer.to(inputB), 0, null, null), "clEnqueueWriteBuffer(inputB)");
+		writeInputB(Pointer.to(inputB), tile);
 		long uploadNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
@@ -207,12 +208,11 @@ final class JoclGpuContext implements GpuContext {
 		long computeNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueReadBuffer(queue, outputBuffer.handle(), CL_TRUE, 0, outputBytes,
-			Pointer.to(output), 0, null, null), "clEnqueueReadBuffer");
+		readOutput(Pointer.to(output), tile);
 		long downloadNanos = elapsed(phaseStart);
 		lastExecutionMetrics = profilingEnabled
 			? new GpuExecutionMetrics(setupNanos, uploadNanos, computeNanos, downloadNanos,
-				inputABytes + inputBBytes, outputBytes)
+				tile.uploadedBytes(), tile.downloadedBytes())
 			: GpuExecutionMetrics.EMPTY;
 		return output;
 	}
@@ -233,27 +233,21 @@ final class JoclGpuContext implements GpuContext {
 			throw new GpuException("No GPU kernel has been compiled for " + device.getName());
 		if (precision != GpuPrecision.FP32)
 			throw new GpuException("The OpenCL kernel was compiled for " + precision.optionName());
-		if (inputA == null || inputB == null || outputElements <= 0)
-			throw new IllegalArgumentException("Kernel buffers must be non-null and non-empty");
-		if (globalWorkSize == null || localWorkSize == null
-				|| globalWorkSize.length != 2 || localWorkSize.length != 2)
-			throw new IllegalArgumentException("The eQTL kernel requires two-dimensional work sizes");
-
-		long inputABytes = Math.multiplyExact((long) inputA.length, Sizeof.cl_float);
-		long inputBBytes = Math.multiplyExact((long) inputB.length, Sizeof.cl_float);
-		long outputBytes = Math.multiplyExact((long) outputElements, Sizeof.cl_float);
+		GpuMatrixTile tile = GpuMatrixTile.checked(inputA == null ? 0 : inputA.length,
+			inputB == null ? 0 : inputB.length, outputElements, widthA, widthB,
+			globalWorkSize, localWorkSize, precision);
+		validateWorkGroup(tile, localWorkSize, localMemoryBytes);
 		long phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		inputABuffer.ensureCapacity(inputABytes);
-		inputBBuffer.ensureCapacity(inputBBytes);
-		outputBuffer.ensureCapacity(outputBytes);
+		inputABuffer.ensureCapacity(tile.inputABytes());
+		inputBBuffer.ensureCapacity(tile.pitchBytes() * widthA);
+		outputBuffer.ensureCapacity(tile.pitchBytes() * tile.rows());
 		float[] output = new float[outputElements];
 		long setupNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer.handle(), CL_TRUE, 0, inputABytes,
+		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputABuffer.handle(), CL_TRUE, 0, tile.inputABytes(),
 			Pointer.to(inputA), 0, null, null), "clEnqueueWriteBuffer(inputA)");
-		JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer.handle(), CL_TRUE, 0, inputBBytes,
-			Pointer.to(inputB), 0, null, null), "clEnqueueWriteBuffer(inputB)");
+		writeInputB(Pointer.to(inputB), tile);
 		long uploadNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
@@ -270,14 +264,61 @@ final class JoclGpuContext implements GpuContext {
 		long computeNanos = elapsed(phaseStart);
 
 		phaseStart = profilingEnabled ? System.nanoTime() : 0;
-		JoclGpuBackend.check(clEnqueueReadBuffer(queue, outputBuffer.handle(), CL_TRUE, 0, outputBytes,
-			Pointer.to(output), 0, null, null), "clEnqueueReadBuffer");
+		readOutput(Pointer.to(output), tile);
 		long downloadNanos = elapsed(phaseStart);
 		lastExecutionMetrics = profilingEnabled
 			? new GpuExecutionMetrics(setupNanos, uploadNanos, computeNanos, downloadNanos,
-				inputABytes + inputBBytes, outputBytes)
+				tile.uploadedBytes(), tile.downloadedBytes())
 			: GpuExecutionMetrics.EMPTY;
 		return output;
+	}
+
+	private void validateWorkGroup(GpuMatrixTile tile, long[] local, long localBytes) {
+		// The production kernels unroll four BLOCK_SIZE-wide panels per iteration.
+		if (blockSize > 0 && (local[0] != blockSize || local[1] != blockSize
+				|| tile.columns() % blockSize != 0 || tile.rows() % blockSize != 0
+				|| tile.shared() % (4L * blockSize) != 0
+				|| localBytes < (4L * blockSize + 1) * blockSize * precision.bytes()))
+			throw new IllegalArgumentException("OpenCL work dimensions or local storage do not match BLOCK_SIZE");
+	}
+
+	private void writeInputB(Pointer source, GpuMatrixTile tile) {
+		long pitch = tile.pitchBytes();
+		if (tile.fullWidth()) {
+			JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer.handle(), CL_TRUE, 0,
+				pitch * tile.shared(), source, 0, null, null), "clEnqueueWriteBuffer(inputB)");
+		} else if (device.getComputeApiVersion().startsWith("OpenCL 1.0")) {
+			// Rectangular transfers were introduced in OpenCL 1.1.
+			for (int row = 0; row < tile.shared(); row++)
+				JoclGpuBackend.check(clEnqueueWriteBuffer(queue, inputBBuffer.handle(), CL_TRUE,
+					pitch * row, tile.rowBytes(), source.withByteOffset(pitch * row),
+					0, null, null), "clEnqueueWriteBuffer(inputB row)");
+		} else {
+			long[] origin = {0, 0, 0};
+			long[] region = {tile.rowBytes(), tile.shared(), 1};
+			JoclGpuBackend.check(clEnqueueWriteBufferRect(queue, inputBBuffer.handle(), CL_TRUE,
+				origin, origin, region, pitch, 0, pitch, 0, source,
+				0, null, null), "clEnqueueWriteBufferRect(inputB)");
+		}
+	}
+
+	private void readOutput(Pointer destination, GpuMatrixTile tile) {
+		long pitch = tile.pitchBytes();
+		if (tile.fullWidth()) {
+			JoclGpuBackend.check(clEnqueueReadBuffer(queue, outputBuffer.handle(), CL_TRUE, 0,
+				tile.downloadedBytes(), destination, 0, null, null), "clEnqueueReadBuffer");
+		} else if (device.getComputeApiVersion().startsWith("OpenCL 1.0")) {
+			for (int row = 0; row < tile.rows(); row++)
+				JoclGpuBackend.check(clEnqueueReadBuffer(queue, outputBuffer.handle(), CL_TRUE,
+					pitch * row, tile.rowBytes(), destination.withByteOffset(pitch * row),
+					0, null, null), "clEnqueueReadBuffer(row)");
+		} else {
+			long[] origin = {0, 0, 0};
+			long[] region = {tile.rowBytes(), tile.rows(), 1};
+			JoclGpuBackend.check(clEnqueueReadBufferRect(queue, outputBuffer.handle(), CL_TRUE,
+				origin, origin, region, pitch, 0, pitch, 0, destination,
+				0, null, null), "clEnqueueReadBufferRect");
+		}
 	}
 
 	@Override

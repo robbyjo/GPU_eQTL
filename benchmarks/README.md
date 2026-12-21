@@ -58,6 +58,15 @@ append a third argument, for example `PooledRotationBenchmark 1024 7 4`.
 This mode checks equal output digests and alternates the order of serial and
 threaded runs. Omit the third argument to run the historical traversal comparison.
 
+# Partial GPU tiles
+
+To compare GPU transfers on a partial tile, build the application and tests and run
+`gov.nih.gpu.GpuBackendBenchmark 1024 2048 512 512` with `target/test-classes` and the
+shaded JAR on the classpath. The arguments are sample count, square tile capacity,
+submitted trait rows and submitted variant columns. Repeat with `1024 2048 2048 2048`
+as a full-tile control. Each backend runs three warm-ups, nine timed calls and a
+separate profiled call that checks all four active corners against scalar FP64.
+
 # Checkpoint assembly
 
 The checkpoint benchmark times final assembly with loose or packed synthetic
@@ -75,6 +84,17 @@ java -Xmx256m -cp /tmp/assembly-classes gov.nih.eqtl.CheckpointAssemblyBenchmark
 
 Use `false` for loose parts. Use a fresh directory per invocation and compile
 the same harness against each revision when comparing assembly times.
+
+For pooled results, use the model-bound digest index and a larger synthetic
+payload. This harness checks the SHA-256 of each assembled result outside the
+timed section. Run it once with `true` and once with `false` in fresh directories.
+
+```sh
+javac --release 17 -cp target/classes -d /tmp/assembly-classes \
+  benchmarks/gov/nih/eqtl/PooledAssemblyBenchmark.java
+java -Xmx128m -cp /tmp/assembly-classes:target/classes gov.nih.eqtl.PooledAssemblyBenchmark \
+  "$(mktemp -d)" 256 5 true
+```
 
 # Complete conditional trans CPU timing
 

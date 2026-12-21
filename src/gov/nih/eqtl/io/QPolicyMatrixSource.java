@@ -134,7 +134,7 @@ public final class QPolicyMatrixSource implements QMatrixRowSource {
                 values[i] = replacement;
     }
 
-    private static double observedMean(double[] values) {
+    static double observedMean(double[] values) {
         double sum = 0;
         int observed = 0;
         for (double value : values) {

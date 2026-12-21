@@ -27,6 +27,32 @@ class QConditionalSkatRankTest {
         return row;
     }
 
+    @Test void oppositeEffectAllelesCannotTurnCenteringRoundoffIntoAnExtraCovariate() throws Exception {
+        double[] dosage=new double[N];
+        dosage[4]=1;
+        int[] mask=IntStream.range(0,N).toArray();
+        // Two distinct variants have identical calls and opposite effect alleles.
+        // Before centering, their equal-weight burden is exactly two for every sample.
+        double[] alt=QPooledSkatTile.centered(dosage,mask,true,QMissingValuePolicy.MEAN);
+        double[] ref=QPooledSkatTile.centered(dosage,mask,false,QMissingValuePolicy.MEAN);
+        double[] y=IntStream.range(0,N).mapToDouble(i->Math.sin(i*.8)+2*alt[i]).toArray();
+        var base=baseline(y);
+        try(var ops=new QSetMatrixOperations(null)) {
+            double[][] target={alt};
+            double[] expected=base.skatResiduals(target,ops)[0];
+            for(double unit:new double[]{1,1e-20,1e20}) {
+                var pair=new QConditionalSkatNull.Window("pair",new double[][]{alt,ref},new double[]{unit,unit});
+                var fit=QConditionalSkatNull.fit("burden",base,y,List.of(pair));
+                assertEquals(0,fit.rank(),"A constant burden adds no fixed effect");
+                assertArrayEquals(expected,fit.residuals(target,ops)[0],0);
+                assertArrayEquals(base.skatResponse(),fit.response(),0);
+                var unequal=new QConditionalSkatNull.Window("pair",pair.dosages(),new double[]{unit,unit*(1+1e-10)});
+                assertEquals(1,QConditionalSkatNull.fit("burden",base,y,List.of(unequal)).rank(),
+                    "A small but resolved weight difference keeps the singleton direction");
+            }
+        }
+    }
+
     @Test void changingOneBurdenCovariatesUnitsPreservesBothSelectedDirections() throws Exception {
         double[] a=contrast(4), b=contrast(8);
         double[] y=IntStream.range(0,N).mapToDouble(i->Math.sin(i*.8)+2*b[i]).toArray();

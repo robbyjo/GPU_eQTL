@@ -24,12 +24,16 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 /** Atomic, source-ordered persistence for long variant-QC scans. */
 final class QVariantQcCheckpoint implements AutoCloseable {
     private static final String FORMAT_VERSION = "1";
     private static final String MANIFEST_NAME = "manifest.properties";
+    // Earlier versions used the JVM's numeric locale. Accept its decimal digits on read.
+    private static final Pattern PART_FILE = Pattern.compile("part-\\p{javaDigit}{8,10}\\.tsv");
 
     @FunctionalInterface
     interface LineConsumer {
@@ -93,10 +97,6 @@ final class QVariantQcCheckpoint implements AutoCloseable {
         long records = 0;
         for (int index = 0; index < parts.size(); index++) {
             Path part = parts.get(index);
-            String expected = partName(index);
-            if (!part.getFileName().toString().equals(expected))
-                throw new IOException("Variant-QC checkpoint has a missing or out-of-order part: expected "
-                    + expected + " in " + directory);
             try (BufferedReader reader = Files.newBufferedReader(part, StandardCharsets.UTF_8)) {
                 String line;
                 while ((line = reader.readLine()) != null) {
@@ -160,27 +160,29 @@ final class QVariantQcCheckpoint implements AutoCloseable {
         if (parent != null)
             Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, normalized.getFileName().toString(), ".partial");
-        boolean moved = false;
-        try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
-            writer.write(header);
-            if (!header.endsWith("\n"))
-                writer.write('\n');
-            for (Path part : partFiles()) {
-                try (BufferedReader reader = Files.newBufferedReader(part, StandardCharsets.UTF_8)) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        writer.write(line);
-                        writer.write('\n');
+        try {
+            long expected = manifestRecordCount();
+            long records = 0;
+            try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+                writer.write(header);
+                if (!header.endsWith("\n")) writer.write('\n');
+                for (Path part : partFiles()) {
+                    try (BufferedReader reader = Files.newBufferedReader(part, StandardCharsets.UTF_8)) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            if (line.isEmpty()) throw new IOException("Blank variant-QC record in " + part);
+                            writer.write(line);
+                            writer.write('\n');
+                            records++;
+                        }
                     }
                 }
             }
-        }
-        try {
+            if (records != expected)
+                throw new IOException("Variant-QC export expected " + expected + " records but read " + records);
             moveAtomically(temporary, normalized);
-            moved = true;
         } finally {
-            if (!moved)
-                Files.deleteIfExists(temporary);
+            Files.deleteIfExists(temporary);
         }
     }
 
@@ -268,15 +270,24 @@ final class QVariantQcCheckpoint implements AutoCloseable {
     private List<Path> partFiles() throws IOException {
         List<Path> parts = new ArrayList<>();
         try (var entries = Files.list(directory)) {
-            entries.filter(path -> path.getFileName().toString().matches("part-[0-9]{8}\\.tsv"))
-                .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+            entries.filter(path -> PART_FILE.matcher(path.getFileName().toString()).matches())
+                .sorted(Comparator.comparingLong(QVariantQcCheckpoint::partIndex))
                 .forEach(parts::add);
         }
+        for (int index = 0; index < parts.size(); index++)
+            if (partIndex(parts.get(index)) != index)
+                throw new IOException("Variant-QC checkpoint has a missing or duplicate part: expected "
+                    + partName(index) + " in " + directory);
         return parts;
     }
 
+    private static long partIndex(Path part) {
+        String name = part.getFileName().toString();
+        return Long.parseLong(name, "part-".length(), name.length() - ".tsv".length(), 10);
+    }
+
     private static String partName(int index) {
-        return String.format("part-%08d.tsv", index);
+        return String.format(Locale.ROOT, "part-%08d.tsv", index);
     }
 
     private static void moveAtomically(Path source, Path target) throws IOException {

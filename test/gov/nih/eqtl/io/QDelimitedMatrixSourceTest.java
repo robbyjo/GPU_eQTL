@@ -50,6 +50,34 @@ class QDelimitedMatrixSourceTest {
     }
 
     @Test
+    void rejectsChangedRowsBetweenMetadataAndDataPasses(@TempDir Path directory) throws Exception {
+        Path matrix = directory.resolve("changed.csv");
+        Files.writeString(matrix, ",S1,S2\nv1,0,1\nv2,1,2\n");
+        QDelimitedMatrixSource source = new QDelimitedMatrixSource(matrix, cCommonDelimiter, "#");
+        var originalTime = Files.getLastModifiedTime(matrix);
+        Files.writeString(matrix, ",S1,S2\nv1,0,1\nv1,1,2\n");
+        Files.setLastModifiedTime(matrix,
+            java.nio.file.attribute.FileTime.fromMillis(originalTime.toMillis() + 5000));
+        assertThrows(IOException.class, () -> {
+            try (var reader = source.open(null)) {
+                reader.readBlock(2);
+            }
+        });
+    }
+
+    @Test
+    void rejectsMutationDuringAnOpenDataPass(@TempDir Path directory) throws Exception {
+        Path matrix = directory.resolve("changed.csv");
+        Files.writeString(matrix, ",S1,S2\nv1,0,1\nv2,1,2\n");
+        QDelimitedMatrixSource source = new QDelimitedMatrixSource(matrix, cCommonDelimiter, "#");
+        try (var reader = source.open(null)) {
+            assertEquals(1, reader.readBlock(1).rowCount());
+            Files.writeString(matrix, "v3,0,2\n", java.nio.file.StandardOpenOption.APPEND);
+            assertThrows(IOException.class, () -> reader.readBlock(1));
+        }
+    }
+
+    @Test
     void rejectsDuplicateSampleAndRowIdentifiers(@TempDir Path temporaryDirectory) throws Exception {
         Path duplicateSamples = temporaryDirectory.resolve("duplicate-samples.csv");
         Files.writeString(duplicateSamples, ",S1,S1\nr1,0,1\n");

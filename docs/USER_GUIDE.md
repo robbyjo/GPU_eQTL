@@ -281,6 +281,10 @@ Predictor and trait alternatives are `error`, `mean`, `zero`, and `exclude-row`.
 
 For sparse missing genotypes, `--predictor-missing local-pattern --predictor-flanks 1` enables a bounded-memory local proxy. It compares the sample's observed dosages at the requested number of variants on each side, finds called donors with the nearest flanking dosage pattern, and averages tied nearest donor dosages. It never averages the flanking SNP dosages themselves. `CHROM:POS...` row identifiers are validated for contiguous, nondecreasing genomic order and chromosome boundaries are respected. If location annotations are absent, the program explicitly warns that it is trusting input row order; if no comparable donor exists it warns and falls back to the row mean. This is inexpensive nearest-pattern imputation, not phasing, LD modeling, or reference-panel imputation, so important analyses should compare it with mean or a standard externally imputed genotype source.
 
+With exact trait deletion, `local-pattern` chooses donors and computes its fallback mean only among samples observed for that trait. It uses original calls for both steps. VCF/BCF frequency filters and missingness counts use the raw calls before filling. If genotypes also have missing values, use `--trait-pattern-scheduler pattern` within the configured pattern limit. The genotype-outer scheduler shares one tile across masks and cannot represent different nearest donors for each mask. This combination now fails during preflight, including when automatic scheduling selects genotype-outer. Mask-specific mean and zero filling remain available with either scheduler.
+
+After upgrading from v1.9.4.6, use fresh result and checkpoint paths for `local-pattern` analyses. Older CSV runs could use excluded samples in a fallback mean or donor search. The new local-pattern prepared cache identity covers the corrected rule and the number of flanking variants. Existing compatible raw dosage caches remain reusable.
+
 ### Cohort-aware joint eQTL analysis
 
 The cohort model is a tab-separated file with one row per exact level of `--cohort-column`. Required columns are `COHORT` and `FIXED_COVARIATES`; optional columns are `FACTOR_COVARIATES`, `SUBJECT_COLUMN`, `REPEATED_POLICY`, `WITHIN_SUBJECT_CORRELATION`, and `COVARIANCE_FILE`. Covariate lists in this TSV are comma-separated. Common `--fixed-covariates` and `--factor-covariates`, when supplied, are added to every cohort's local model.
@@ -476,6 +480,12 @@ java --enable-native-access=ALL-UNNAMED -jar target\gpu-eqtl-1.9.4.6-all.jar `
 The INI equivalents are `profile = true` and `profile_output = run-profile.csv`. GPU profiling adds synchronization needed to separate upload, compute, and download time, so use the reported breakdown diagnostically and compare complete wall times for throughput decisions.
 
 ### Checkpoint and resume
+
+Keep results, profiles and QC reports outside the analysis checkpoint tree and any sibling `.pattern-qc`, `.uncommitted` or `.owner.lock` paths used by the analysis. A shared variant QC root can hold sibling reports outside its signature directories. The program checks these destinations before writing reports.
+
+Variant QC uses ASCII digits for new part names and can read older localized digits. Reopen the matching checkpoint to regenerate any header-only report from an affected run. Missing, duplicate or incomplete parts in a completed checkpoint stop export and preserve the previous report.
+
+Pooled assembly verifies the model-bound digest while copying each part into a temporary output. Packed parts also retain the archive CRC, SHA-256 and conflicting-copy checks. A failed check prevents publication of that file. Existing pooled storage formats are unchanged.
 
 Bounded-RAM analyses write one atomic result part per genotype block. Only a completely written part is considered finished, and final output is assembled in genotype-block order. On success the temporary checkpoint directory is removed. If execution stops, rerun the identical command with `--resume`:
 

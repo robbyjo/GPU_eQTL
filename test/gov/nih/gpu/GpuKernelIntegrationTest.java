@@ -20,6 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class GpuKernelIntegrationTest {
 	@Test
@@ -175,6 +176,15 @@ class GpuKernelIntegrationTest {
 		try (GpuContext context = devices.get(0).openContext()) {
 			context.compileKernel(source, "eqtlReal");
 			long localMemoryBytes = (long) (blockSize + 1) * (4L * blockSize) * Double.BYTES;
+			long[] local = { blockSize, blockSize };
+			context.setProfilingEnabled(true);
+			// Leave nonzero results outside the next tile on both axes of this context.
+			expression[(capacity - 1) * rows] = 7;
+			snps[capacity - 1] = 9;
+			double[] full = context.executeDoubleKernel(expression, snps, capacity * capacity,
+				localMemoryBytes, rows, capacity, new long[] { capacity, capacity }, local);
+			assertEquals(1.0, full[full.length - 1], 1e-12);
+			assertTileTraffic(context, rows, capacity, capacity, Double.BYTES);
 			double[] result = context.executeDoubleKernel(
 				expression,
 				snps,
@@ -198,6 +208,31 @@ class GpuKernelIntegrationTest {
 			}
 			assertEquals(0.0, result[actualSnps], 0.0);
 			assertEquals(0.0, result[actualTraits * capacity], 0.0);
+			assertEquals(capacity * capacity, result.length);
+			assertEquals(0.0, result[capacity - 1], 0.0);
+			assertEquals(0.0, result[(capacity - 1) * capacity], 0.0);
+			assertTileTraffic(context, rows, blockSize, blockSize, Double.BYTES);
+			// Change the outer row and column to distinguish fresh products from stale ones.
+			expression[(capacity - 1) * rows] = 14;
+			snps[capacity - 1] = 18;
+			double[] wide = context.executeDoubleKernel(expression, snps, result.length,
+				localMemoryBytes, rows, capacity, new long[] { capacity, blockSize }, local);
+			assertEquals(-9.0, wide[capacity - 1], 1e-12);
+			assertEquals(0.0, wide[(capacity - 1) * capacity], 0.0);
+			assertTileTraffic(context, rows, blockSize, capacity, Double.BYTES);
+			double[] tall = context.executeDoubleKernel(expression, snps, result.length,
+				localMemoryBytes, rows, capacity, new long[] { blockSize, capacity }, local);
+			assertEquals(0.0, tall[capacity - 1], 0.0);
+			assertEquals(-1.0 / 3, tall[(capacity - 1) * capacity], 1e-12);
+			assertTileTraffic(context, rows, capacity, blockSize, Double.BYTES);
+			assertThrows(IllegalArgumentException.class, () -> context.executeDoubleKernel(
+				expression, snps, result.length, localMemoryBytes, 0, capacity, local, local));
+			if ("opencl".equals(context.getDevice().getBackendName())) {
+				assertThrows(IllegalArgumentException.class, () -> context.executeDoubleKernel(
+					expression, snps, result.length, localMemoryBytes, rows - 1, capacity, local, local));
+				assertThrows(IllegalArgumentException.class, () -> context.executeDoubleKernel(
+					expression, snps, result.length, 1, rows, capacity, local, local));
+			}
 		}
 	}
 
@@ -234,6 +269,14 @@ class GpuKernelIntegrationTest {
 		try (GpuContext context = devices.get(0).openContext()) {
 			context.compileKernel(source, "eqtlReal", GpuPrecision.FP32);
 			long localMemoryBytes = (long) (blockSize + 1) * (4L * blockSize) * Float.BYTES;
+			long[] local = { blockSize, blockSize };
+			context.setProfilingEnabled(true);
+			expression[(capacity - 1) * rows] = 7;
+			snps[capacity - 1] = 9;
+			float[] full = context.executeFloatKernel(expression, snps, capacity * capacity,
+				localMemoryBytes, rows, capacity, new long[] { capacity, capacity }, local);
+			assertEquals(1.0, full[full.length - 1], 1e-6);
+			assertTileTraffic(context, rows, capacity, capacity, Float.BYTES);
 			float[] result = context.executeFloatKernel(expression, snps, capacity * capacity,
 				localMemoryBytes, rows, capacity,
 				new long[] { blockSize, blockSize }, new long[] { blockSize, blockSize });
@@ -249,7 +292,20 @@ class GpuKernelIntegrationTest {
 						backend.getName() + " FP32 trait " + trait + ", SNP " + snp);
 				}
 			}
+			assertEquals(capacity * capacity, result.length);
+			assertEquals(0.0, result[capacity - 1], 0.0);
+			assertEquals(0.0, result[(capacity - 1) * capacity], 0.0);
+			assertTileTraffic(context, rows, blockSize, blockSize, Float.BYTES);
+			assertThrows(IllegalArgumentException.class, () -> context.executeFloatKernel(
+				expression, snps, result.length, localMemoryBytes, 0, capacity, local, local));
 		}
+	}
+
+	private static void assertTileTraffic(GpuContext context, int samples, int traits, int snps, int bytes) {
+		boolean cpu = "cpu".equalsIgnoreCase(context.getDevice().getBackendName());
+		GpuExecutionMetrics metrics = context.getLastExecutionMetrics();
+		assertEquals(cpu ? 0 : (long) samples * (traits + snps) * bytes, metrics.uploadedBytes());
+		assertEquals(cpu ? 0 : (long) traits * snps * bytes, metrics.downloadedBytes());
 	}
 
 	private static void assertResidualization(GpuBackend backend, GpuPrecision precision) {

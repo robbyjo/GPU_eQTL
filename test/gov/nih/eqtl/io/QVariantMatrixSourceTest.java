@@ -22,6 +22,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -474,6 +475,52 @@ class QVariantMatrixSourceTest {
             assertArrayEquals(Files.readAllBytes(sequentialQc), Files.readAllBytes(parallelQc));
             assertTrue(parallel.directVcfQcParses() > 0);
         }
+    }
+
+    @Test
+    void neverReplacesQcWithAnIncompleteCheckpointExport() throws Exception {
+        Path qc = temporaryDirectory.resolve("complete.tsv");
+        Files.writeString(qc, "previous report");
+        try (var checkpoint = new QVariantQcCheckpoint(temporaryDirectory, "example", "example")) {
+            checkpoint.commit(List.of("first"));
+            checkpoint.commit(List.of("last"));
+            checkpoint.markComplete(2);
+            Files.delete(checkpoint.directory().resolve("part-00000001.tsv"));
+            assertThrows(IOException.class, () -> checkpoint.materialize(qc, "header"));
+            assertEquals("previous report", Files.readString(qc));
+            try (var files = Files.list(temporaryDirectory)) {
+                assertTrue(files.noneMatch(p -> p.getFileName().toString().endsWith(".partial")));
+            }
+        }
+    }
+
+    @Test
+    void qcPartsRemainReadableAcrossNumericLocales() throws Exception {
+        Path genotype = gzipFixture();
+        Path qc = temporaryDirectory.resolve("locale-qc.tsv");
+        var settings = options(QVariantMatrixSource.Format.VCF, QVariantMatrixSource.GenotypeField.AUTO,
+            QVariantMatrixSource.MissingPolicy.MEAN, 0, 2, qc);
+        Locale original = Locale.getDefault(Locale.Category.FORMAT);
+        QVariantMatrixSource first;
+        try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG-u-nu-arab"));
+            first = new QVariantMatrixSource(genotype, settings);
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, original);
+        }
+        assertEquals(8, Files.readAllLines(qc).size());
+        byte[] reference = Files.readAllBytes(qc);
+        Path part = first.qcCheckpointDirectory().resolve("part-00000000.tsv");
+        assertTrue(Files.isRegularFile(part));
+        // Prior releases wrote localized decimal digits. Keep their committed work readable.
+        Path legacy = part.resolveSibling("part-" + "\u0660".repeat(8) + ".tsv");
+        Files.move(part, legacy);
+        Files.delete(qc);
+        assertEquals(7, new QVariantMatrixSource(genotype, settings).resumedQcRecords());
+        assertArrayEquals(reference, Files.readAllBytes(qc));
+        Files.copy(legacy, part);
+        assertThrows(IOException.class, () -> new QVariantMatrixSource(genotype, settings));
+        assertArrayEquals(reference, Files.readAllBytes(qc));
     }
 
     @Test

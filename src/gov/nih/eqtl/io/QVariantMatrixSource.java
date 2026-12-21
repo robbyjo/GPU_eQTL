@@ -769,7 +769,6 @@ public final class QVariantMatrixSource implements QMatrixRowSource {
 
     private ScanResult scanMetadata(QVariantQcCheckpoint checkpoint) throws IOException {
         validateSourceIdentity();
-        validateSourceIdentity();
         Path qcOutput = options.qcOutput();
         ScanState state = new ScanState();
         QVariantQcCheckpoint.Snapshot checkpointSnapshot = checkpoint == null

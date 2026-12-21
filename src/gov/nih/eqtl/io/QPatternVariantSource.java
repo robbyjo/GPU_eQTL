@@ -59,6 +59,14 @@ public final class QPatternVariantSource implements QMatrixRowSource {
         QMatrixRowSource source, int[] patternColumns, QMissingValuePolicy missingPolicy,
         boolean applyFrequencyFilters, double minimumMaf, double minimumMac,
         boolean rebuild) throws IOException {
+        return openOrBuild(cacheDirectory, label, source, patternColumns, missingPolicy,
+            applyFrequencyFilters, minimumMaf, minimumMac, rebuild, 1);
+    }
+
+    public static QPatternVariantSource openOrBuild(Path cacheDirectory, String label,
+        QMatrixRowSource source, int[] patternColumns, QMissingValuePolicy missingPolicy,
+        boolean applyFrequencyFilters, double minimumMaf, double minimumMac,
+        boolean rebuild, int flanks) throws IOException {
         if (cacheDirectory == null || source == null || patternColumns == null
             || missingPolicy == null)
             throw new IllegalArgumentException("Pattern statistics require a cache, source, columns, and policy");
@@ -89,6 +97,10 @@ public final class QPatternVariantSource implements QMatrixRowSource {
             statistics = build(cachePath, signature, source, patternColumns, missingPolicy,
                 applyFrequencyFilters, minimumMaf, minimumMac);
         }
+        // Frequency, missingness and no-call decisions above always use raw calls.
+        // Only the prepared reader depends on the selected number of flanks.
+        if (missingPolicy == QMissingValuePolicy.LOCAL_PATTERN)
+            source = new QLocalPatternImputedSource(source, flanks, statistics.selected());
         return new QPatternVariantSource(source, patternColumns, missingPolicy,
             statistics, signature);
     }
@@ -275,7 +287,7 @@ public final class QPatternVariantSource implements QMatrixRowSource {
                                 include = false;
                         }
                     }
-                    if (missing > 0 && policy != QMissingValuePolicy.MEAN
+                    if (missing > 0 && policy != QMissingValuePolicy.LOCAL_PATTERN && policy != QMissingValuePolicy.MEAN
                         && policy != QMissingValuePolicy.ZERO) {
                         throw new IOException("Variant '" + block.rowIds()[blockRow]
                             + "' contains a missing dosage under policy " + policy.optionName());

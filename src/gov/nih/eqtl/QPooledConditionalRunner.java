@@ -71,8 +71,8 @@ final class QPooledConditionalRunner {
         boolean taggedCis=!trans && !dosageSuffix.isEmpty();
         if (taggedCis) execution+=";cis-audit-genotype-qc-v1";
         Path out=Path.of(config.getOutputFilename()).toAbsolutePath().normalize();
-        Path checkpoint=config.getCheckpointDirectory()==null?Path.of(out+".conditional-checkpoint"):Path.of(config.getCheckpointDirectory());
-        checkpoint=checkpoint.toAbsolutePath().normalize();Path ownerPath=checkpoint.resolveSibling(checkpoint.getFileName()+".owner.lock");
+        Path checkpoint=QAnalysisPaths.checkpointDirectory(config);
+        Path ownerPath=checkpoint.resolveSibling(checkpoint.getFileName()+".owner.lock");
         String signature=inputs.signature(config,traitColumns,execution,checkpoint);
         Files.createDirectories(ownerPath.getParent());
         Set<String> requested=readRequested(config.getConditionalTraitsFilename()),found=new HashSet<>();

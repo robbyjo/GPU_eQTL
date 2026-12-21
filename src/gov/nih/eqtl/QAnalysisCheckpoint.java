@@ -31,6 +31,11 @@ public final class QAnalysisCheckpoint {
         void write(Writer writer) throws Exception;
     }
 
+    @FunctionalInterface
+    interface PartCopier {
+        void copy(int block, InputStream source, OutputStream destination) throws IOException;
+    }
+
     private static final String FORMAT = "gpu-eqtl-checkpoint-v1";
     private static final String MANIFEST = "manifest.properties";
 
@@ -104,6 +109,11 @@ public final class QAnalysisCheckpoint {
     }
 
     public void assemble(Path outputPath, String header) throws IOException {
+        assemble(outputPath, header, null);
+    }
+
+    /** A model-specific copier may validate each part as it streams into the unpublished file. */
+    void assemble(Path outputPath, String header, PartCopier copier) throws IOException {
         Path output = outputPath.toAbsolutePath().normalize();
         Path parent = output.getParent();
         Files.createDirectories(parent);
@@ -115,11 +125,12 @@ public final class QAnalysisCheckpoint {
                 if (archive == null) {
                     for (int block = 0; block < totalBlocks; block++) {
                         try (InputStream source = openPart(block)) {
-                            source.transferTo(destination);
+                            if (copier == null) source.transferTo(destination);
+                            else copier.copy(block, source, destination);
                         }
                     }
                 } else {
-                    archive.copyVerifiedParts(directory, destination);
+                    archive.copyVerifiedParts(directory, destination, copier);
                 }
             }
             moveAtomically(temporary, output);
