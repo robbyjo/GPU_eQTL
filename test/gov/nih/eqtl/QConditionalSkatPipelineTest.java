@@ -200,6 +200,24 @@ class QConditionalSkatPipelineTest {
 
     @Test void constantPrespecifiedBurdenPreservesTargetScoreAndDegreesOfFreedom(@TempDir Path dir) throws Exception {
         fixture(dir);
+        checkConstantBurden(dir);
+    }
+
+    @Test void fractionalPrespecifiedBurdenAlsoPreservesTargetScoreAndDegreesOfFreedom(@TempDir Path dir) throws Exception {
+        fixture(dir);
+        Path genotype=dir.resolve("genotype.csv");
+        var rows=Files.readAllLines(genotype);
+        for (int i : new int[]{2,3}) {
+            String[] calls=rows.get(i).split(",");
+            assertEquals("1",calls[4]);
+            calls[4]="0.001";
+            rows.set(i,String.join(",",calls));
+        }
+        Files.write(genotype,rows);
+        checkConstantBurden(dir);
+    }
+
+    private static void checkConstantBurden(Path dir) throws Exception {
         Path members=dir.resolve("sets.tsv"),seeds=dir.resolve("seeds.tsv");
         Files.writeString(members,"SET_ID\tVARIANT_ID\tREF\tALT\tEFFECT_ALLELE\n"
             +"target\t1:100:A:C\tA\tC\tC\n"

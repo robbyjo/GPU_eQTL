@@ -42,7 +42,7 @@ final class QAnalysisPaths {
             }
         }
         if (config.getProfileOutputFilename() != null) outputs.add(Path.of(config.getProfileOutputFilename()));
-        if (output != null) protectCheckpoint(config, outputs);
+        if (output != null || config.getCheckpointDirectory() != null) protectCheckpoint(config, outputs);
         if (variantQc != null) protectVariantQc(config, outputs, variantQc);
         for (Path destination : outputs) {
             Path canonical = destination.toFile().getCanonicalFile().toPath();

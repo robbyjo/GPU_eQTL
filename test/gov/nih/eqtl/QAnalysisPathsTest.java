@@ -63,4 +63,18 @@ class QAnalysisPathsTest {
         validate(options, qc, root.resolve("missingness.tsv"));
         assertFalse(Files.exists(state));
     }
+
+    @Test void protectsExplicitCheckpointWithoutAssociationOutput() throws Exception {
+        Path checkpoint = root.resolve("previous-run");
+        for (String mode : List.of("validate_only", "preprocess_only", "inspect_missingness")) {
+            var config = new QeQTLAnalysisConfig(new HashMap<>(Map.of(
+                "ini.path", root + java.io.File.separator, mode, "true", "checkpoint_dir", checkpoint.toString())));
+            assertNull(config.getOutputFilename());
+            var failure = assertThrows(IllegalArgumentException.class, () -> QAnalysisPaths.validate(config,
+                "g.csv", "e.csv", null, null, null, checkpoint.resolve("manifest.properties"), null), mode);
+            assertTrue(failure.getMessage().contains("overlaps analysis checkpoint"), failure::getMessage);
+            QAnalysisPaths.validate(config, "g.csv", "e.csv", null, null, null, root.resolve("qc.tsv"), null);
+        }
+        assertFalse(Files.exists(checkpoint));
+    }
 }

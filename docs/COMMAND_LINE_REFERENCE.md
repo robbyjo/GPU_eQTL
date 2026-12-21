@@ -4,13 +4,13 @@ This page is the reference for the current GPU eQTL command-line interface. It l
 
 ## Invocation
 
-The runnable artifact is `target/gpu-eqtl-1.9.4.6-all.jar`. On recent Java versions, put `--enable-native-access=ALL-UNNAMED` before `-jar` to suppress native-library access warnings.
+The runnable artifact is `target/gpu-eqtl-1.9.4.7-all.jar`. On recent Java versions, put `--enable-native-access=ALL-UNNAMED` before `-jar` to suppress native-library access warnings.
 
 ```text
-java [JVM options] -jar gpu-eqtl-1.9.4.6-all.jar legacy.ini
-java [JVM options] -jar gpu-eqtl-1.9.4.6-all.jar --config legacy.ini [overrides]
-java [JVM options] -jar gpu-eqtl-1.9.4.6-all.jar --genotype FILE --expression FILE [options]
-java [JVM options] -jar gpu-eqtl-1.9.4.6-all.jar --predictor FILE --predictor-type TYPE --traits FILE --trait-type TYPE [options]
+java [JVM options] -jar gpu-eqtl-1.9.4.7-all.jar legacy.ini
+java [JVM options] -jar gpu-eqtl-1.9.4.7-all.jar --config legacy.ini [overrides]
+java [JVM options] -jar gpu-eqtl-1.9.4.7-all.jar --genotype FILE --expression FILE [options]
+java [JVM options] -jar gpu-eqtl-1.9.4.7-all.jar --predictor FILE --predictor-type TYPE --traits FILE --trait-type TYPE [options]
 ```
 
 An association run requires predictor/genotype and trait/expression inputs plus `--output`. `--validate-only` and `--inspect-missingness` do not run association. `--preprocess-only` requires VCF/BCF plus the trait matrix and any selected covariates, but does not require `--output`.
@@ -25,7 +25,7 @@ PowerShell:
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.6-all.jar `
+  -jar target\gpu-eqtl-1.9.4.7-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -56,7 +56,7 @@ First create alignment-specific QC and the raw FP64 dosage cache without initial
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.6-all.jar `
+  -jar target\gpu-eqtl-1.9.4.7-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -76,7 +76,7 @@ Then run association with the same source, alignment, regions, field, frequency 
 
 ```powershell
 java -Xmx12g --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.6-all.jar `
+  -jar target\gpu-eqtl-1.9.4.7-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --genotype-field auto `
@@ -100,7 +100,7 @@ The matching QC checkpoint avoids repeating aligned MAF/MAC/HWE calculations. Th
 
 ```powershell
 java --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.6-all.jar `
+  -jar target\gpu-eqtl-1.9.4.7-all.jar `
   --genotype cohort.vcf.gz `
   --genotype-format vcf `
   --variant-index cohort.vcf.gz.tbi `
@@ -117,7 +117,7 @@ Inline coordinates are one-based inclusive. For a file of regions, use `--region
 ### Inspect missingness without association
 
 ```powershell
-java -jar target\gpu-eqtl-1.9.4.6-all.jar `
+java -jar target\gpu-eqtl-1.9.4.7-all.jar `
   --genotype predictors.csv `
   --predictor-type methylation `
   --expression proteins.csv `
@@ -134,7 +134,7 @@ Generic `--predictor` and `--traits` spellings require their corresponding type 
 
 ```powershell
 java --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.6-all.jar `
+  -jar target\gpu-eqtl-1.9.4.7-all.jar `
   --backend cpu `
   --genotype predictors.csv `
   --expression traits.csv `
@@ -183,7 +183,7 @@ In the tables below, “none” means the option is absent unless supplied. Bool
 | `--mixed-cis-window BASES` | Nonnegative integer | `mixed_cis_window` | Inclusive distance from trait position; requires pooled mode and `CHROM:POS:` variant IDs. Omit both cis options to test all variants. |
 | `--conditional-cis` | Off | `conditional_cis = true` | Select individual cis variants or, with pooled SKAT, cis windows with evidence in their newly contributed variants. Requires FP64 pedigree-block score, trait positions, a cis radius and trait batch 1. See [conditional SNPs](CONDITIONAL_CIS.md) and [conditional windows](POOLED_SKAT.md#conditional-cis-and-trans-windows). |
 | `--conditional-trans` | Off | `conditional_trans = true` | Select trans SNPs or windows after selecting cis signals for the same trait. See [conditional SNPs](CONDITIONAL_CIS.md#conditional-trans-signals) and [conditional windows](POOLED_SKAT.md#conditional-cis-and-trans-windows). |
-| `--skat-conditioning MODE` | `svd` (default), `burden`, `kernel` | `skat_conditioning` | Represents selected windows in the conditional pooled SKAT null. The target test is regular SKAT under all three options. |
+| `--skat-conditioning MODE` | `svd` (default), `burden`, `kernel` | `skat_conditioning` | Represents selected windows in the conditional pooled SKAT null. The target test is regular SKAT under all three options. Starting with v1.9.4.7, use fresh result and checkpoint paths for `burden` conditioning. |
 | `--skat-conditioning-windows FILE` | Optional | `skat_conditioning_windows` | Trait-specific windows to include before conditional SKAT selection. Supply an ordered TSV with columns `Trait_ID` and `Set_ID`. |
 | `--cis-conditioning MODE` | `unique` | `cis_conditioning` | Use independent conditional cis signals or `all` significant marginal cis hits. |
 | `--conditional-cis-results FILE` | Optional | `conditional_cis_results` | Reuse the unique cis CSV and its adjacent `.conditional.tsv` audit. Omit to select cis signals on demand. |
@@ -216,7 +216,7 @@ In the tables below, “none” means the option is absent unless supplied. Bool
 | Command-line option | Values and default | Legacy INI key | Meaning |
 | --- | --- | --- | --- |
 | `--genotype-model MODEL` | `additive` (default), `full` | `genotype_model` | VCF/BCF and current real-valued modern analysis support additive only. The old full categorical-SNP branch remains disabled/broken. |
-| `--predictor-missing POLICY` | `mean` (default), `error`, `zero`, `local-pattern`, `exclude-row` | `predictor_missing` | Missing predictor handling. `local-pattern` is genotype-only. Predictor `pattern` is rejected. Aliases include `exclude`, `exclude-variant`, `flanking`, `neighbor-pattern`, and `local-haplotype`. |
+| `--predictor-missing POLICY` | `mean` (default), `error`, `zero`, `local-pattern`, `exclude-row` | `predictor_missing` | Missing predictor handling. `local-pattern` is genotype-only. With missing genotypes and exact trait deletion, use `--trait-pattern-scheduler pattern` within the configured pattern limit. See [imputation and upgrade guidance](USER_GUIDE.md#matrix-roles-and-missing-values). Predictor `pattern` is rejected. Aliases include `exclude`, `exclude-variant`, `flanking`, `neighbor-pattern`, and `local-haplotype`. |
 | `--genotype-missing POLICY` | Same as predictor policy | `genotype_missing` | Compatibility alias. `predictor_missing` takes precedence if both keys exist. |
 | `--predictor-flanks N` | Integer at least 1; default `1` | `predictor_flanks` | Variants on each side used by genotype-only local-pattern imputation. |
 | `--trait-missing POLICY` | `pattern` (default), `mean`, `zero`, `error`, `exclude-row` | `trait_missing` | `pattern` groups exact complete-sample masks for dynamic deletion. Aliases include `dynamic`, `complete-case`, `exclude`, and `exclude-trait`. |
@@ -262,7 +262,7 @@ matrix caches rebuild under the new identity; CSV/VCF identities are unchanged.
 | `--frequency-scope SCOPE` | `aligned` (default), `pattern` | `frequency_scope` | Applies MAF/MAC once after final sample alignment, or separately for each exact trait mask. HWE remains aligned-cohort QC. |
 | `--variant-qc-output FILE` | `<output>.variants.tsv`; genotype-based name without output | `variant_qc_output` | Variant IDs/alleles, aligned counts, EAF/MAF/MAC, HWE, classifications, filters, and set membership. |
 | `--variant-qc-threads N` | `0` automatic; `1` sequential | `variant_qc_threads` | Parallel low-allocation VCF FORMAT/GT/DS/FT QC workers. Automatic mode leaves one logical processor free and is capped at 8 based on the observed throughput plateau; `1` uses the HTSJDK reference path, while BCF genotype expansion remains reader-thread-bound. |
-| `--variant-qc-checkpoint DIR` | `<variant-QC-output>.checkpoint` | `variant_qc_checkpoint` | Durable, signature-scoped QC state. Reuse resumes or avoids the aligned QC scan. |
+| `--variant-qc-checkpoint DIR` | `<variant-QC-output>.checkpoint` | `variant_qc_checkpoint` | Durable, signature-scoped QC state. Reuse resumes or avoids the aligned QC scan. Keep reports outside the signature subdirectories. |
 | `--variant-index FILE` | Neighboring index auto-detected | `variant_index` | Explicit tabix `.tbi` or HTSJDK Tribble `.idx`. A standard `.csi` is recognized but not decoded; region requests fail clearly rather than falling back to a sequential scan. |
 | `--region [SET=]CHROM:START-END` | Repeatable; none | `regions` | Indexed one-based inclusive interval, optionally assigned to a set. Repeated INI regions are semicolon-separated. |
 | `--regions-file FILE` | Optional TSV | `regions_file` | `CHROM START END` or `SET_ID CHROM START END`, optionally with a header. |
@@ -299,7 +299,7 @@ matrix caches rebuild under the new identity; CSV/VCF identities are unchanged.
 | `--prune-cache-older-than-days N` | Positive integer with prune | `cache_prune_older_than_days` | Stale cutoff based on file modification time. Active lock scopes are skipped. |
 | `--apply-cache-prune` | Flag; off | `apply_cache_prune = true` | Applies a prune plan by moving candidates under `<cache-dir>/.trash/TIMESTAMP`; it does not permanently delete them. |
 | `--rebuild-cache` | Flag; off | `rebuild_cache = true` | Replaces matching missingness/matrix caches instead of reusing them. It does not replace variant-QC checkpoint state. |
-| `--checkpoint-dir DIR` | `<output>.checkpoint` | `checkpoint_dir` | Bounded-RAM association result parts. Pattern-outer nests blocks under ordered pattern groups; genotype-outer commits blocks spanning all estimable traits. |
+| `--checkpoint-dir DIR` | `<output>.checkpoint` | `checkpoint_dir` | Bounded-RAM association result parts. Pattern-outer nests blocks under ordered pattern groups. Genotype-outer commits blocks spanning all estimable traits. Keep output files outside the checkpoint and its [recovery paths](USER_GUIDE.md#checkpoint-and-resume). |
 | `--resume` | Flag; off | `resume = true` | Reuses completed signature-matching association blocks/groups and separately reuses matching signed missingness and prepared-trait caches. |
 | `--keep-checkpoints` | Flag; off | `keep_checkpoints = true` | Retains completed block/pattern parts after final assembly. |
 | `--profile` | Flag; off | `profile = true` | Prints phase timing and transfer/byte summaries. |
@@ -325,7 +325,7 @@ For example, in PowerShell the `-D` argument should be quoted:
 ```powershell
 java '-Deqtl.cpu.blas=openblas' '-Deqtl.cpu.threads=8' `
   --enable-native-access=ALL-UNNAMED `
-  -jar target\gpu-eqtl-1.9.4.6-all.jar `
+  -jar target\gpu-eqtl-1.9.4.7-all.jar `
   --backend cpu --printbackendinfo
 ```
 

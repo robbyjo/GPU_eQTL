@@ -53,6 +53,23 @@ class QConditionalSkatRankTest {
         }
     }
 
+    @Test void fractionalRefBurdenRespectsMaskedMissingnessAndEffectAlleleZeroFill() {
+        double[] dosage={0.001,0,Double.NaN,0};
+        int[] mask={3,0,2,1}, complete={3,0,1};
+        for (var policy:List.of(QMissingValuePolicy.ERROR,QMissingValuePolicy.MEAN,QMissingValuePolicy.ZERO)) {
+            int[] observed=policy==QMissingValuePolicy.MEAN ? mask : complete;
+            double[] alt=QPooledSkatTile.centered(dosage,observed,true,policy);
+            double[] ref=QConditionalSkatData.centeredBurdenRef(dosage,observed,policy);
+            for (int i=0;i<observed.length;i++) assertEquals(-alt[i],ref[i],0);
+        }
+        assertThrows(IllegalArgumentException.class,
+            ()->QConditionalSkatData.centeredBurdenRef(dosage,mask,QMissingValuePolicy.ERROR));
+        // With a zero fill in each effect allele, the sum is two only for called samples.
+        double[] alt=QPooledSkatTile.centered(dosage,mask,true,QMissingValuePolicy.ZERO);
+        double[] ref=QConditionalSkatData.centeredBurdenRef(dosage,mask,QMissingValuePolicy.ZERO);
+        for (int i=0;i<mask.length;i++) assertEquals(mask[i]==2 ? -1.5 : 0.5,alt[i]+ref[i],1e-15);
+    }
+
     @Test void changingOneBurdenCovariatesUnitsPreservesBothSelectedDirections() throws Exception {
         double[] a=contrast(4), b=contrast(8);
         double[] y=IntStream.range(0,N).mapToDouble(i->Math.sin(i*.8)+2*b[i]).toArray();

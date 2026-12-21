@@ -2726,3 +2726,37 @@ $bench=(New-Item -ItemType Directory -Path .dependencies/bench -Force).FullName
 - Synthetic signed assembly medians fell from 334.575 to 173.206 ms packed and 183.815 to 138.876 ms loose. All results had identical 25313288-byte payloads and SHA-256 `e1b1ad0c1c47721249fa9406162003198b020721adc9de7402966dfaa7a83b36`. Partial FP64 tiles transferred 10 MiB instead of 64 MiB. CUDA 16.38 to 9.60 ms and OpenCL 13.15 to 6.01 ms, with four corners scalar-checked per profiled call. Full CUDA was nearly level and full OpenCL about 2% slower. CPU control varied from 52.59 to 58.22 ms partial and 127.98 to 111.51 ms full. Shared host load was uncontrolled. No cohort speedup or calibration claim.
 - Verified 448 evidence files byte-for-byte in ignored `.dependencies/verification.zip` (999905 bytes, SHA-256 `1ac8b8557ae8ad489f9e581aa945d5919b027198cb3e6aa95bfed58356c6cfb7`). After checking active Java users, Git tracking, absolute paths, nested reparse points, duplicate dependency hashes and synthetic benchmark contents, removed 9247 disposable files, 684764927 logical bytes including archived copies. Scope was this worktree's two build roots, private temp, benchmark payloads, copied classes, reports and duplicate JLinAlg/JDistlib downloads. See ignored `.dependencies/cleanup.json`. Intermediate clean package also recycled 2610 generated files totaling 170117606 bytes. Original inputs, scientific results, release receipts and other worktrees were preserved.
 - Limits and next step. CSV identity checks cannot detect every same-size edit with preserved metadata. Other vendors, OpenCL 1.0, multi-GPU, hosted Linux/Java 17 and full cohorts were not requalified. Review through the protected master PR workflow and run representative independent validation before deployment. No GitHub submission, merge, release or deployment was made.
+
+
+## 2026-12-21T08:44:01.4028566-05:00 — Prepare GPU eQTL v1.9.4.7
+
+Baseline 8d2b7547 (protected master), audit cf2b0ba4. Prepare the requested PR, tested merge and stable release. Updated pom.xml, QeQTLAnalysis, both verify-release scripts, AGENTS.md, CHANGELOG.md, benchmarks/README.md and the guides, checklist, release notes and Pages under docs/. Added conditional burden REF centering in QConditionalSkatData and QConditionalSkatSelection and pipeline, rank and scan tests. Only burden uses this reversal on complete or mean-filled data. Preserve missing ZERO effect-specific dosages and SVD/kernel v2. QAnalysisPaths and its test also protect an explicit checkpoint when no association output is set. Use fresh result/checkpoint paths for burden v3 and local-pattern. Preserve earlier outputs.
+
+Windows x64, RTX 2080 driver 621.47, CUDA runtime 12.6, OpenCL 3.0. Eclipse Adoptium 21.0.4 from Surefire, same JDK for direct probes, Java 17 target. Commands from this worktree, with the previously checked external BCF:
+```powershell
+$ErrorActionPreference="Stop"
+$evidence=Join-Path $PWD '.dependencies/v1947'
+$env:TEMP=$env:TMP=Join-Path $evidence 'temp'
+New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+$bcf=(Resolve-Path '../v1946/qualification/exact-jar-v1pske5b/external-bcftools.bcf').Path
+$flags=@('-o','-B','--no-transfer-progress','-Dmaven.repo.local=C:\Users\User\.m2\repository','-Deqtl.cpu.threads=4',"-Deqtl.test.bcf=$bcf","-Djava.io.tmpdir=$env:TEMP")
+$env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+$env:MAVEN_ARGS= $flags -join ' '
+.\mvnw.cmd -Pcpu-mkl-windows-x86_64 '-Dtest=CpuBackendTest,GpuKernelIntegrationTest,GpuMatrixTileTest,QConditionalSkatRankTest,QConditionalSkatNullTest,QConditionalSkatPipelineTest' test
+$before=(New-Item -ItemType Directory -Path "$evidence/before" -Force).FullName
+[xml]$xml=Get-Content target-mkl-windows-x86_64/surefire-reports/TEST-gov.nih.eqtl.QConditionalSkatPipelineTest.xml -Raw
+$cp=($xml.testsuite.properties.property | Where-Object name -eq 'java.class.path').value
+javac --release 17 -d $before -cp $cp test/gov/nih/eqtl/QConditionalSkatPipelineTest.java
+if ($LASTEXITCODE){throw 'compile failed'}
+java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' -cp "..\junit-platform-console-standalone-1.13.4.jar;$before;$cp" org.junit.platform.console.ConsoleLauncher execute --disable-ansi-colors --details=summary -m 'gov.nih.eqtl.QConditionalSkatPipelineTest#fractionalPrespecifiedBurdenAlsoPreservesTargetScoreAndDegreesOfFreedom(java.nio.file.Path)' *> "$evidence/fractional-before.log"
+.\mvnw.cmd -Pcpu-mkl-windows-x86_64 '-Dtest=CpuBackendTest,GpuKernelIntegrationTest,GpuMatrixTileTest,QConditionalSkatRankTest,QConditionalSkatNullTest,QConditionalSkatPipelineTest' test
+[xml]$xml=Get-Content target-mkl-windows-x86_64/surefire-reports/TEST-gov.nih.eqtl.QConditionalSkatPipelineTest.xml -Raw
+$xml.testsuite.properties.property | Where-Object name -in @('java.version','java.vendor') | Select-Object name,value | Format-Table
+$cp=($xml.testsuite.properties.property | Where-Object name -eq 'java.class.path').value
+$focused=(New-Item -ItemType Directory -Path "$evidence/focused" -Force).FullName
+javac --release 17 -d $focused -cp $cp src/gov/nih/eqtl/QAnalysisPaths.java test/gov/nih/eqtl/QAnalysisPathsTest.java
+if ($LASTEXITCODE){throw 'compile failed'}
+java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' '-Deqtl.cpu.blas=java' -cp "..\junit-platform-console-standalone-1.13.4.jar;$focused;$cp" org.junit.platform.console.ConsoleLauncher execute --disable-ansi-colors --details=summary -c gov.nih.eqtl.QAnalysisPathsTest -c gov.nih.eqtl.QConditionalSkatRankTest -c gov.nih.eqtl.QConditionalSkatPipelineTest *> "$evidence/extra-focused.log"
+```
+
+The initial profile passed 48/48. Against those classes the added 0.001 dosage regression failed as expected (target statistic 27.053035503982436 vs 27.651322286198138). After correction 50/50 passed in the profile and 18/18 passed in the Java-selected console run including the additional path check. Bash -n, PowerShell parser, node --check docs/site.js and git diff --check passed. Retain build evidence under .dependencies/v1947 until the clean build, full packaged rerun, protected checks and publication. Record the released asset identity and scoped cleanup in the verification follow-up. No claim of cohort calibration or other-host native performance.

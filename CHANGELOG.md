@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.4.7](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.7) — 2026-12-21
+
+- Correct the rank of cancelling burdens in conditional SKAT and restrict local-pattern donors and fallback means to the samples observed for each trait. Use fresh outputs and checkpoints for both affected modes.
+- Detect changes to CSV inputs across passes, protect checkpoint files from output collisions and prevent incomplete variant QC exports.
+- Reduce partial GPU transfers and verify pooled digests while assembling results. [Release and upgrade notes](docs/RELEASE_NOTES_1.9.4.7.md)
+
 ## [1.9.4.6](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.6) — 2026-12-14
 
 - Select conditional cis and trans rare-variant SKAT windows under the pooled pedigree model, with a separate selection history for each trait and MAF ceiling.

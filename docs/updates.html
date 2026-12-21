@@ -78,7 +78,8 @@
       <aside class="updates-index" aria-label="Update navigation">
         <p class="eyebrow">Recent releases</p>
         <nav aria-label="Release versions">
-          <a href="#v1-9-4-6">v1.9.4.6 <span>Latest</span></a>
+          <a href="#v1-9-4-7">v1.9.4.7 <span>Latest</span></a>
+          <a href="#v1-9-4-6">v1.9.4.6</a>
           <a href="#v1-9-4-5">v1.9.4.5</a>
           <a href="#v1-9-4-4">v1.9.4.4</a>
           <a href="#v1-9-4-3">v1.9.4.3</a>
@@ -115,8 +116,20 @@
       </aside>
 
       <div class="updates-feed">
-        <article class="release-entry release-latest" id="v1-9-4-6" aria-labelledby="v1-9-4-6-title">
-          <div class="release-meta"><span>v1.9.4.6</span><time datetime="2026-12-14">December 14, 2026</time><span class="release-badge">Latest release</span></div>
+        <article class="release-entry release-latest" id="v1-9-4-7" aria-labelledby="v1-9-4-7-title">
+          <div class="release-meta"><span>v1.9.4.7</span><time datetime="2026-12-21">December 21, 2026</time><span class="release-badge">Latest release</span></div>
+          <h2 id="v1-9-4-7-title">Corrections to conditional SKAT and genotype imputation</h2>
+          <p>Constant burdens no longer consume a degree of freedom in conditional SKAT. Local-pattern imputation now uses only samples observed for each trait. This release also protects checkpoint files, checks variant QC exports and reduces data transfers for partial GPU tiles.</p>
+          <p class="upgrade-note">Use fresh output and checkpoint paths for <code>--skat-conditioning burden</code> and <code>--predictor-missing local-pattern</code>. With missing genotypes and exact trait deletion, local-pattern imputation requires <code>--trait-pattern-scheduler pattern</code>.</p>
+          <div class="release-links">
+            <a href="https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.7">Download v1.9.4.7 ↗</a>
+            <a href="https://github.com/robbyjo/GPU_eQTL/blob/master/docs/RELEASE_NOTES_1.9.4.7.md">Release and upgrade notes ↗</a>
+            <a href="https://github.com/robbyjo/GPU_eQTL/blob/master/docs/AUDIT_2026-12-21.md">Audit and benchmarks ↗</a>
+          </div>
+        </article>
+
+        <article class="release-entry" id="v1-9-4-6" aria-labelledby="v1-9-4-6-title">
+          <div class="release-meta"><span>v1.9.4.6</span><time datetime="2026-12-14">December 14, 2026</time></div>
           <h2 id="v1-9-4-6-title">Conditional SKAT for rare-variant windows</h2>
           <p>Scan cis windows for additional rare-variant signals and carry the selected cis windows into a trans scan. Conditional single-variant scans can also reuse rotation tiles when an entire locus exceeds the cache budget.</p>
           <p class="upgrade-note">Use fresh output and checkpoint paths for conditional SKAT. The methods guide explains the three conditioning modes and how to interpret nominal selection P values.</p>

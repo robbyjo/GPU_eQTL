@@ -37,11 +37,11 @@ Build the application JAR, then run from the repository root on a POSIX shell:
 
 ```sh
 mkdir -p /tmp/pooled-rotation-classes
-javac --release 17 -cp target/gpu-eqtl-1.9.4.6-all.jar \
+javac --release 17 -cp target/gpu-eqtl-1.9.4.7-all.jar \
   -d /tmp/pooled-rotation-classes \
   benchmarks/gov/nih/eqtl/PooledRotationBenchmark.java
 java -Xmx4g -Deqtl.cpu.blas=openblas -Deqtl.cpu.threads=4 \
-  -cp /tmp/pooled-rotation-classes:target/gpu-eqtl-1.9.4.6-all.jar \
+  -cp /tmp/pooled-rotation-classes:target/gpu-eqtl-1.9.4.7-all.jar \
   gov.nih.eqtl.PooledRotationBenchmark 4096 5
 ```
 
@@ -98,7 +98,7 @@ java -Xmx128m -cp /tmp/assembly-classes:target/classes gov.nih.eqtl.PooledAssemb
 
 # Complete conditional trans CPU timing
 
-Run `python benchmarks/conditional-trans-row-workers.py --jar target/gpu-eqtl-1.9.4.6-all.jar`
+Run `python benchmarks/conditional-trans-row-workers.py --jar target/gpu-eqtl-1.9.4.7-all.jar`
 from the repository root. The harness generates synthetic genotypes and phenotypes
 from the public design fixture and imports the unique signals from a preceding
 fixed-null cis fit. It warms each worker setting, alternates full CLI invocations,
