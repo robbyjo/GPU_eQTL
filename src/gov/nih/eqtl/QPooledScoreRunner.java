@@ -147,14 +147,57 @@ final class QPooledScoreRunner {
         }
     }
     static double[][] products(double[][] g,QPooledPedigreeModel.Fit fit,GpuContextPool pool)throws Exception {
-        if(pool==null||pool.getNumContexts()==0){double[][] result=new double[g.length][];for(int a=0;a<g.length;a++)result[a]=fit.products(g[a]);return result;}
-        int n=fit.geometry.n,p=fit.geometry.p+1,rows=round(g.length,16),cols=round(p,16),shared=round(n,64);
-        double[] left=new double[Math.multiplyExact(rows,shared)],right=new double[Math.multiplyExact(shared,cols)];
-        for(int a=0;a<g.length;a++)System.arraycopy(g[a],0,left,a*shared,n);
-        double[][] scores=fit.scoreColumns();for(int i=0;i<n;i++)System.arraycopy(scores[i],0,right,i*cols,p);
-        GpuContext context=pool.reserveContext();double[] packed;
-        try{packed=context.executeDoubleKernel(left,right,Math.multiplyExact(rows,cols),17L*64*8,shared,cols,new long[]{cols,rows},new long[]{16,16});}finally{pool.releaseContext(context);}
-        double[][] result=new double[g.length][p];for(int a=0;a<g.length;a++)for(int j=0;j<p;j++){double v=packed[a*cols+j];if(!Double.isFinite(v))throw new ArithmeticException("Nonfinite pooled GPU score product");result[a][j]=v;}return result;
+        return new ProductTiles(fit,pool,QConditionalRowWorkers.SERIAL).products(g);
+    }
+
+    /** One synchronous scan with one fixed fit. Never share packed buffers across fits or scans. */
+    static final class ProductTiles {
+        private final QPooledPedigreeModel.Fit fit;
+        private final GpuContextPool pool;
+        private final QConditionalRowWorkers workers;
+        private double[] left, right;
+        private int previousRows;
+
+        ProductTiles(QPooledPedigreeModel.Fit fit,GpuContextPool pool,QConditionalRowWorkers workers) {
+            this.fit=fit;
+            this.pool=pool;
+            this.workers=workers;
+        }
+
+        double[][] products(double[][] g) throws Exception {
+            if(pool==null||pool.getNumContexts()==0) {
+                double[][] result=new double[g.length][];
+                workers.forEach(g.length,a -> result[a]=fit.products(g[a]));
+                return result;
+            }
+            int n=fit.geometry.n,p=fit.geometry.p+1,rows=round(g.length,16),cols=round(p,16),shared=round(n,64);
+            if(right==null) {
+                double[][] scores=fit.scoreColumns();
+                right=new double[Math.multiplyExact(shared,cols)];
+                for(int i=0;i<n;i++)System.arraycopy(scores[i],0,right,i*cols,p);
+            }
+            int elements=Math.multiplyExact(rows,shared);
+            if(left==null||left.length!=elements)left=new double[elements];
+            else if(g.length<previousRows)Arrays.fill(left,g.length*shared,previousRows*shared,0.0);
+            previousRows=g.length;
+            workers.forEach(g.length,a -> System.arraycopy(g[a],0,left,a*shared,n));
+
+            GpuContext context=pool.reserveContext();
+            double[] packed;
+            try {
+                packed=context.executeDoubleKernel(left,right,Math.multiplyExact(rows,cols),17L*64*8,
+                        shared,cols,new long[]{cols,rows},new long[]{16,16});
+            } finally {
+                pool.releaseContext(context);
+            }
+            double[][] result=new double[g.length][p];
+            for(int a=0;a<g.length;a++)for(int j=0;j<p;j++){
+                double v=packed[a*cols+j];
+                if(!Double.isFinite(v))throw new ArithmeticException("Nonfinite pooled GPU score product");
+                result[a][j]=v;
+            }
+            return result;
+        }
     }
     static void compile(GpuContextPool pool)throws Exception {
         String kernel="#define BLOCK_SIZE 16\n#define DATATYPE double\n#define N_MIN_1 1\n#if defined(cl_khr_fp64)\n#pragma OPENCL EXTENSION cl_khr_fp64 : enable\n#elif defined(cl_amd_fp64)\n#pragma OPENCL EXTENSION cl_amd_fp64 : enable\n#endif\n"+QeQTLAnalysis.eqtlReal;

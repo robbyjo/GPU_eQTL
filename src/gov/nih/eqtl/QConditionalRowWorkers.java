@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntConsumer;
 
-/** Bounded, run-owned workers for independent rows of a conditional CPU tile. */
+/** Bounded, run-owned workers for independent rows of a conditional tile on the host. */
 final class QConditionalRowWorkers implements AutoCloseable {
     static final QConditionalRowWorkers SERIAL = new QConditionalRowWorkers(1);
     private static final int MIN_ROWS_PER_TASK = 8;
@@ -30,9 +30,14 @@ final class QConditionalRowWorkers implements AutoCloseable {
     static QConditionalRowWorkers open(int requested, GpuContext[] contexts) {
         int threads = Math.min(requested, Runtime.getRuntime().availableProcessors());
         if (threads < 2 || (contexts != null && Arrays.stream(contexts)
-                .anyMatch(context -> !"cpu".equalsIgnoreCase(context.getDevice().getBackendName()))))
+                .anyMatch(context -> !supportsParallelRows(context.getDevice().getBackendName()))))
             return SERIAL;
         return new QConditionalRowWorkers(threads);
+    }
+
+    // Only host row work is shared. The caller owns BLAS and the exclusive GPU context.
+    private static boolean supportsParallelRows(String backend) {
+        return "cpu".equalsIgnoreCase(backend) || "cuda".equalsIgnoreCase(backend);
     }
 
     int workersFor(int rows) {

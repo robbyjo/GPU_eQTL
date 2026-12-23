@@ -249,10 +249,11 @@ sample projector and a full variant-by-variant LD matrix. Runtime depends on cis
 rounds, REML convergence and cache residency. Benchmark representative inputs
 before extrapolating throughput.
 
-For CPU conditional scans, `--threads N` can distribute independent rows of a
-genotype tile across at most N workers. File reads, native matrix products and
-variant selection keep their existing order. Each variant uses the same FP64
-operations and sample order. Omitted, zero or one selects serial row processing.
+For CPU and CUDA conditional scans, `--threads N` distributes the host work for each
+genotype tile across at most N workers. Each worker prepares and scores independent
+rows. The calling thread owns the CUDA context. OpenCL keeps serial row
+processing. The order of file reads, native matrix products and variant selection
+stays the same. Each variant uses the same FP64 operations and sample order. Omitted, zero or one selects serial row processing.
 The reported row-worker limit applies to a full genotype tile and is capped by
 the processors available to the JVM. Small tiles can run with fewer workers.
 Keep the original thread option when resuming a checkpoint, because the

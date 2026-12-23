@@ -312,7 +312,14 @@ final class QPooledPedigreeModel {
             return rotateRows(inputs, QConditionalRowWorkers.SERIAL);
         }
         double[][] rotateRows(double[][] inputs, QConditionalRowWorkers workers) {
-            double[][] result=Arrays.stream(inputs).map(double[]::clone).toArray(double[][]::new);
+            return rotateRows(inputs,workers,false);
+        }
+        /** Only private, independently allocated raw-cache rows may be consumed in place. */
+        double[][] rotateOwnedRows(double[][] inputs,QConditionalRowWorkers workers) {
+            return rotateRows(inputs,workers,true);
+        }
+        private double[][] rotateRows(double[][] inputs,QConditionalRowWorkers workers,boolean owned) {
+            double[][] result=owned?inputs:Arrays.stream(inputs).map(double[]::clone).toArray(double[][]::new);
             for(double[] input:inputs)if(input.length!=n)throw new IllegalArgumentException("Genotype rotation dimensions differ");
             try(var algebra=SpectralLinearAlgebra.open()) {
                 if(!engine.equals(algebra.identity()))throw new IllegalStateException("Pooled rotation engine changed");
@@ -321,9 +328,17 @@ final class QPooledPedigreeModel {
                 // order; only the traversal across independent rows/blocks changes.
                 workers.forEach(inputs.length, a -> {
                     double[] input=inputs[a],output=result[a];
+                    // Blocks are disjoint. Gather a small block once before overwriting any
+                    // element, preserving the order of the terms of each FP64 dot product.
+                    double[] small=new double[15];
                     for(Rotation block:rotations) {
                         int[] rows=block.rows;int m=rows.length;if(m>=16)continue;
-                        for(int j=0;j<m;j++){double value=0;for(int i=0;i<m;i++)value+=input[rows[i]]*block.vectors[i*m+j];output[rows[j]]=value;}
+                        for(int i=0;i<m;i++)small[i]=input[rows[i]];
+                        for(int j=0;j<m;j++){
+                            double value=0;
+                            for(int i=0;i<m;i++)value+=small[i]*block.vectors[i*m+j];
+                            output[rows[j]]=value;
+                        }
                     }
                 });
                 for(Rotation block:rotations) {
