@@ -9,7 +9,7 @@ Install GPU eQTL, choose a compute backend, and prepare an analysis. For every o
 3. From that folder, check the CPU backend. A GPU is optional; OpenBLAS is bundled for supported desktop platforms.
 
 ```text
-java --enable-native-access=ALL-UNNAMED -jar gpu-eqtl-1.9.4.7-universal.jar --backend cpu --printbackendinfo
+java --enable-native-access=ALL-UNNAMED -jar gpu-eqtl-1.9.4.8-universal.jar --backend cpu --printbackendinfo
 ```
 
 The examples below use the source build at `target/gpu-eqtl-1.9.4.8-all.jar`. If you downloaded the universal JAR, substitute its path and filename.
@@ -17,7 +17,7 @@ The examples below use the source build at `target/gpu-eqtl-1.9.4.8-all.jar`. If
 For a first CSV analysis, each matrix needs a header of sample IDs and a first column of row IDs. Replace the example paths with your own files. Validate identifiers and alignment before running associations:
 
 ```text
-java --enable-native-access=ALL-UNNAMED -jar gpu-eqtl-1.9.4.7-universal.jar --backend cpu --genotype genotype.csv --expression expression.csv --output results.csv --validate-only
+java --enable-native-access=ALL-UNNAMED -jar gpu-eqtl-1.9.4.8-universal.jar --backend cpu --genotype genotype.csv --expression expression.csv --output results.csv --validate-only
 ```
 
 Add the covariates and model settings appropriate to your analysis, then repeat the same command without `--validate-only` to compute associations. See [analysis examples](COMMAND_LINE_REFERENCE.md#examples) for covariates, VCF/BCF input, and bounded-memory runs. To use GPU discovery, omit `--backend cpu` after installing the required [CUDA](#install-the-cuda-126-runtime-libraries) or OpenCL runtime. FP64 is the default; FP32 is an explicit approximate mode.
@@ -93,14 +93,14 @@ For the NVIDIA CUDA backend on Windows or Linux x86-64, use **[NVIDIA CUDA Toolk
 
    ```powershell
    $env:PATH = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6\bin;' + $env:PATH
-   java -jar .\gpu-eqtl-1.9.4.7-universal.jar --printbackendinfo
+   java -jar .\gpu-eqtl-1.9.4.8-universal.jar --printbackendinfo
    ```
 
    For a standard Linux installation whose libraries are not already on the loader search path:
 
    ```sh
    export LD_LIBRARY_PATH="/usr/local/cuda-12.6/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-   java -jar ./gpu-eqtl-1.9.4.7-universal.jar --printbackendinfo
+   java -jar ./gpu-eqtl-1.9.4.8-universal.jar --printbackendinfo
    ```
 
    Adjust the directory for a custom installation. These commands change only the current shell environment. When building from source, substitute `target/gpu-eqtl-1.9.4.8-all.jar` for the downloaded JAR.

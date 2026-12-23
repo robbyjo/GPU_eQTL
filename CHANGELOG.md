@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## [1.9.4.8](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.8) — 2026-12-23
 
 - Speed up pooled conditional scans by grouping adjacent indexed reads and reusing packed buffers within each scan. Existing raw cache files remain compatible.
-- Allow `--threads N` to parallelize independent host rows on CUDA as well as CPU. Keep the original thread settings when resuming checkpoints. See [conditional scan settings](docs/CONDITIONAL_CIS.md).
+- Allow `--threads N` to parallelize independent host rows on CUDA as well as CPU. Keep the original thread settings when resuming checkpoints. [Release and upgrade notes](docs/RELEASE_NOTES_1.9.4.8.md)
 
 ## [1.9.4.7](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.7) — 2026-12-21
 
