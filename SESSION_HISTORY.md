@@ -2856,3 +2856,33 @@ Baseline 5a5bce994908f7f2a0e33a1944c3584d62e2bf6d. QRawMatrixCache groups adjace
 Verified with the Maven wrapper on Eclipse Adoptium JDK 21.0.4 targeting Java 17. Ran .\mvnw.cmd -o -B --no-transfer-progress "-Dmaven.repo.local=$mavenRepo" -Deqtl.cpu.threads=4 "-Deqtl.test.bcf=$bcf" "-Djava.io.tmpdir=$temp" "-Deqtl.build.directory=$build" test with the local Maven cache, the external bcftools fixture and isolated temporary and build directories. The Windows RTX 2080 driver was 621.47. All 447 enabled cases passed, including QPooledProductTilesTest, QPooledRotationTest and QRawMatrixCacheTest. Four optional oneMKL tests skipped. The added oversized-row regression only changes the test suite.
 
 The same application source passed the packaged Linux CPU checks on OpenBLAS and Java (210 passed and 11 skipped per engine) and all 25 CUDA tests on a V100-SXM2-16GB with driver 580.196.07. Using the public conditional-trans-row-workers.py generator with seed 625311, the 384- and 1,536-sample FP64 signal and audit outputs matched 1.9.4.7 byte for byte within each backend. The largest CPU/CUDA absolute gap was 9.095e-13. At four requested threads, two observations per build on the 1,536-sample case gave median elapsed times of 5.915 to 5.009 seconds on CPU and 11.472 to 9.296 seconds on CUDA. The baseline CUDA host-row limit was one. See the accompanying pull request for the complete comparison commands and timing order. These results cover synthetic inputs only. The 1.9.4.8 source build is unreleased.
+
+
+## 2026-12-23T14:36:12.6695188-05:00 — Verify PR #96 and prepare v1.9.4.8
+
+Baseline 5a5bce994908f7f2a0e33a1944c3584d62e2bf6d, reviewed source dfb232b7fe749663c9f873e4e821b71b4186e76b. PR #96 passed the required Java 17 workflow, had no requests for changes and merged at undefined. Confirmed its tree matches the reviewed source. Reviewed the indexed read bounds, row checksums, column order, exclusive context ownership, row padding and per-fit lifetime of reusable buffers. The release follow-up updates both verify-release scripts, CHANGELOG.md, docs/USER_GUIDE.md, docs/RELEASE_CHECKLIST.md, docs/updates.html and docs/RELEASE_NOTES_1.9.4.8.md. The scripts still targeted 1.9.4.7 after the package version changed. No further Java or model changes.
+
+From a new worktree on the public head with empty build and profile directories:
+```powershell
+$ErrorActionPreference='Stop'
+$ev=Join-Path $PWD '.dependencies/v1948'
+$env:TEMP=$env:TMP=Join-Path $ev 'temp'
+New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+$bcf=(Resolve-Path '../v1946/qualification/exact-jar-v1pske5b/external-bcftools.bcf').Path
+$flags=@('-o','-B','--no-transfer-progress','-Dmaven.repo.local=C:\Users\User\.m2\repository','-Deqtl.cpu.threads=4',"-Deqtl.test.bcf=$bcf","-Djava.io.tmpdir=$env:TEMP")
+$env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+$env:MAVEN_ARGS=$flags -join ' '
+.\mvnw.cmd "-Deqtl.build.directory=$ev\pr-build" test
+.\mvnw.cmd -Pcpu-mkl-windows-x86_64 '-Dtest=CpuBackendTest,GpuKernelIntegrationTest,GpuMatrixTileTest,QPooledProductTilesTest,QPooledRotationTest,QRawMatrixCacheTest' test
+py -3 -X utf8 -B .dependencies/v1948/qualify.py
+git diff --check 5a5bce994908f7f2a0e33a1944c3584d62e2bf6d..dfb232b7fe749663c9f873e4e821b71b4186e76b
+git apply --check --whitespace=error .dependencies/v1948/docs.patch
+$parseErrors=$null; $tokens=$null
+$null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/verify-release.ps1).Path,[ref]$tokens,[ref]$parseErrors)
+if ($parseErrors){throw $parseErrors}
+& 'C:\Program Files\Git\bin\bash.exe' -n scripts/verify-release.sh; if($LASTEXITCODE){throw 'shell syntax error'}
+node --check docs/site.js; if ($LASTEXITCODE){throw 'JS syntax error'}
+git diff --check; if ($LASTEXITCODE){throw 'whitespace errors'}
+```
+
+Windows x64 with Eclipse Adoptium 21.0.4 from both Surefire runs and Java 17 class target. The full suite passed 447 of 451 tests with four optional oneMKL skips. All four passed in the separate 42/42 profile together with the GPU and cache regressions. The external BCF fixture ran. RTX 2080, driver 621.47, CUDA runtime 12.6 and OpenCL 3.0. Release script syntax, website JS and whitespace checks passed. The full release build, packaged runtime probes, verification archive and scoped cleanup follow on the committed head. Preserve original thread settings for checkpoint reuse. Timings on synthetic data do not establish whole-cohort performance.
