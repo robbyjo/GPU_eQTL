@@ -1,0 +1,319 @@
+{
+  "version": "1.9.4.8",
+  "verified_utc": "2026-12-23T19:42:38+00:00",
+  "pull_requests": [
+    {
+      "number": 96,
+      "url": "https://github.com/robbyjo/GPU_eQTL/pull/96",
+      "head": "dfb232b7fe749663c9f873e4e821b71b4186e76b",
+      "sha": "347760689d73290d4b36da84b1667421f5d3ccdb",
+      "tree": "63d0b2000e14c57c63040c0149e57c939d9d6ca7",
+      "checks": [
+        [
+          "Maven tests (Java 17)",
+          "completed",
+          "success",
+          "https://github.com/robbyjo/GPU_eQTL/actions/runs/51418167614/job/158879517589"
+        ]
+      ]
+    },
+    {
+      "number": 97,
+      "url": "https://github.com/robbyjo/GPU_eQTL/pull/97",
+      "head": "7d3cb08cf5a0e95ccffc8ebe7b93da65d0fa497a",
+      "sha": "6cf459abc0fc1135008d3fd797e1e7b08abeeef0",
+      "tree": "2cb5fb8523c478109fc0a503fb976a1a9fde0047",
+      "checks": [
+        [
+          "Maven tests (Java 17)",
+          "completed",
+          "success",
+          "https://github.com/robbyjo/GPU_eQTL/actions/runs/51420634509/job/158888015043"
+        ]
+      ]
+    }
+  ],
+  "tag": {
+    "tag": "v1.9.4.8",
+    "commit": "7d3cb08cf5a0e95ccffc8ebe7b93da65d0fa497a",
+    "object": "1af9a79be5023a0be563a7d695bb16b9912712d0",
+    "master": "6cf459abc0fc1135008d3fd797e1e7b08abeeef0"
+  },
+  "github_release": {
+    "id": 495133577,
+    "tag": "v1.9.4.8",
+    "source": "7d3cb08cf5a0e95ccffc8ebe7b93da65d0fa497a",
+    "tag_object": "1af9a79be5023a0be563a7d695bb16b9912712d0",
+    "url": "https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.8",
+    "published": "2026-12-23T19:42:16Z",
+    "latest": true,
+    "assets": [
+      {
+        "name": "gpu-eqtl-1.9.4.8-universal.jar",
+        "bytes": 151030883,
+        "sha256": "bf3e1f63a637e363a2697269ce5a90233a0b240c94b5458e6299908ac4ac8fa4",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.8/gpu-eqtl-1.9.4.8-universal.jar"
+      },
+      {
+        "name": "RELEASE-MANIFEST.txt",
+        "bytes": 408,
+        "sha256": "6fe19c97f4d4e853548f91320bc79aae63624d7383ddde8ed0109d3f67934127",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.8/RELEASE-MANIFEST.txt"
+      },
+      {
+        "name": "SHA256SUMS",
+        "bytes": 97,
+        "sha256": "01cd58ad5c647c9ca6fe73254018205a53c0ae78f821016635323813e15b7d46",
+        "url": "https://github.com/robbyjo/GPU_eQTL/releases/download/v1.9.4.8/SHA256SUMS"
+      }
+    ]
+  },
+  "pr_tests": {
+    "tests": 451,
+    "skipped": 4,
+    "failures": 0,
+    "errors": 0,
+    "passed": 447,
+    "runtimes": [
+      [
+        "Eclipse Adoptium",
+        "21.0.4",
+        "amd64"
+      ]
+    ],
+    "skipped_cases": [
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled"
+    ]
+  },
+  "evaluation_tests": {
+    "tests": 42,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0,
+    "passed": 42,
+    "runtimes": [
+      [
+        "Eclipse Adoptium",
+        "21.0.4",
+        "amd64"
+      ]
+    ],
+    "skipped_cases": []
+  },
+  "build_tests": {
+    "tests": 451,
+    "skipped": 4,
+    "failures": 0,
+    "errors": 0,
+    "passed": 447,
+    "runtimes": [
+      [
+        "Eclipse Adoptium",
+        "21.0.4",
+        "amd64"
+      ]
+    ],
+    "skipped_cases": [
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled"
+    ]
+  },
+  "packaged_tests": {
+    "tests": 451,
+    "skipped": 4,
+    "failures": 0,
+    "errors": 0,
+    "passed": 447,
+    "runtimes": [
+      [
+        "Eclipse Adoptium",
+        "21.0.4",
+        "amd64"
+      ]
+    ],
+    "skipped_cases": [
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp32MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineFp64MatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.GpuKernelIntegrationTest.oneMklCpuEngineResidualizationMatchesScalarReferenceWhenBundled",
+      "gov.nih.gpu.cpu.CpuBackendTest.bundledOneMklLoadsWhenProfileIsEnabled"
+    ]
+  },
+  "artifact_checks": {
+    "java_17_classes_identical": 421,
+    "notices_identical": 9,
+    "custom_javacsv": true,
+    "openblas_platforms": 5,
+    "bytes": 151030883,
+    "sha256": "bf3e1f63a637e363a2697269ce5a90233a0b240c94b5458e6299908ac4ac8fa4"
+  },
+  "verification": {
+    "platform": "Windows 11 x64",
+    "profile": "cpu-openblas-universal",
+    "packaged_runtime": "OpenJDK Runtime Environment Temurin-21.0.4+7 (build 21.0.4+7-LTS)",
+    "cpu": "OpenBLAS 0.3.34 and portable Java. The separate oneMKL 2026.1 profile passed all four optional cases skipped by the universal suite.",
+    "gpu": "NVIDIA GeForce RTX 2080, driver 621.47. CUDA runtime 12.6, driver API 13.5, OpenCL 3.0.",
+    "distribution": "All 421 application classes matched the tested PR and the release build. The packaged suite used the actual universal JAR. Draft and public downloads matched all original sizes and SHA-256 digests.",
+    "coverage": [
+      "External BCF fixture, cache row identity and CRC checks, oversized indexed record",
+      "FP64 conditional product tiles, serial and parallel rotations, thread ownership and failure handling",
+      "FP64 and opt-in approximate FP32 matrix products against scalar references"
+    ],
+    "packaged_batch_reference": [
+      {
+        "backend": "cpu",
+        "pairs": 306,
+        "maximum_relative_error": 1.1102230246251565e-16
+      },
+      {
+        "backend": "opencl",
+        "pairs": 306,
+        "maximum_relative_error": 4.718447854656915e-16
+      },
+      {
+        "backend": "cpu",
+        "pairs": 306,
+        "maximum_relative_error": 4.718447854656915e-16
+      },
+      {
+        "backend": "cuda",
+        "pairs": 306,
+        "maximum_relative_error": 6.661338147750939e-16
+      }
+    ],
+    "comparison": "Synthetic FP64 fixed-null cis and trans scans using 384 samples, 3,056 trans candidates and a shared raw cache. Signal and audit files were byte-identical within each backend across v1.9.4.7 with one requested thread and v1.9.4.8 with one and four requested threads. Hash pairs list the signal CSV first and the audit TSV second.",
+    "conditional_checks": {
+      "cpu": {
+        "samples": 384,
+        "trans_candidates": 3056,
+        "trans_signals": 2,
+        "checks": [
+          {
+            "version": "1.9.4.7",
+            "threads": 1,
+            "host_worker_limit": 1
+          },
+          {
+            "version": "1.9.4.8",
+            "threads": 1,
+            "host_worker_limit": 1
+          },
+          {
+            "version": "1.9.4.8",
+            "threads": 4,
+            "host_worker_limit": 4
+          }
+        ],
+        "matched_signal_audit_sha256": {
+          "cis": [
+            "a01b9f9739c952f5219348260cdf165bd2fafff256a695db3bdecc5bc3e800b6",
+            "c3b126e9339a8d0bbb6559b6b3354cbe5e5819e662149a8edbe4ffeaebaf467f"
+          ],
+          "trans": [
+            "030aef09cdcfba96c103950e612ce42626e8d9265bc89907ac7bca771f431a71",
+            "98d07f11aa45fce57cfc36ca0db872c28900ef800d99249b8f4a804f93f305cf"
+          ]
+        }
+      },
+      "cuda": {
+        "samples": 384,
+        "trans_candidates": 3056,
+        "trans_signals": 2,
+        "checks": [
+          {
+            "version": "1.9.4.7",
+            "threads": 1,
+            "host_worker_limit": 1
+          },
+          {
+            "version": "1.9.4.8",
+            "threads": 1,
+            "host_worker_limit": 1
+          },
+          {
+            "version": "1.9.4.8",
+            "threads": 4,
+            "host_worker_limit": 4
+          }
+        ],
+        "matched_signal_audit_sha256": {
+          "cis": [
+            "84a91ecf0cc7ff6fcf3ced968e2038f7de7edf726eccae23db571cc85eefe6b3",
+            "a9b74cbcd5e2e04e4fd664a8f977cf374beddb609b7f79ce13a4ec24494480d2"
+          ],
+          "trans": [
+            "05ae6ba6ca6b4b6a99e881531bef6a04d6c94bbe553ed5f6b3289729a197a33d",
+            "e5a1a445e7c4983da036e6cc8db22cf1e2f944585397e6d63d0124c88d232a35"
+          ]
+        }
+      },
+      "opencl": {
+        "samples": 384,
+        "trans_candidates": 3056,
+        "trans_signals": 2,
+        "checks": [
+          {
+            "version": "1.9.4.7",
+            "threads": 1,
+            "host_worker_limit": 1
+          },
+          {
+            "version": "1.9.4.8",
+            "threads": 1,
+            "host_worker_limit": 1
+          },
+          {
+            "version": "1.9.4.8",
+            "threads": 4,
+            "host_worker_limit": 1
+          }
+        ],
+        "matched_signal_audit_sha256": {
+          "cis": [
+            "a5c293fc7457df0d397ac82e3e6d69169845039e70778c50d14b02c8599ea6ca",
+            "a94408e1cee09ca1443ef8eafbfdb289fbf973a1735184993e632bf8278d0202"
+          ],
+          "trans": [
+            "dec99a92fe4b99208f020fca7d791e962530ad22bc8847192082bbccfe0c3435",
+            "4dc8a4afb78f30d3cac414b42016cebe089d720fced4aa81a6b03bb694f2796b"
+          ]
+        }
+      }
+    }
+  },
+  "metadata_ci": {
+    "pages build and deployment": {
+      "id": 51421497291,
+      "head_sha": "6cf459abc0fc1135008d3fd797e1e7b08abeeef0",
+      "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/51421497291",
+      "conclusion": "success"
+    },
+    "Tests": {
+      "id": 51421498627,
+      "head_sha": "6cf459abc0fc1135008d3fd797e1e7b08abeeef0",
+      "html_url": "https://github.com/robbyjo/GPU_eQTL/actions/runs/51421498627",
+      "conclusion": "success"
+    }
+  },
+  "pages_files": {
+    "index.html": "da293c02080eaeb3be89468ddd27c278d70e7278a95acb99e05f66629b779135",
+    "updates.html": "a1a74fa3bba007106b476255120f4cadbe23b4d7d514ee0c9d2c34e65ab5c979",
+    "site.js": "51c172ddccbc83c3d8170784ec130713d385f27f3fc00c4907653461f9caac7e",
+    "site.css": "1af12a35a9f138116433ccb989fc3893993cf8f6682a9e9c374e3261e23306e3"
+  },
+  "cleanup": {
+    "removed_files": 8240,
+    "removed_logical_bytes": 259762936
+  },
+  "upgrade": [
+    "Keep the original thread settings when resuming a conditional checkpoint. Existing compatible raw caches remain reusable."
+  ],
+  "limitations": [
+    "Synthetic results on one host do not establish whole-cohort throughput.",
+    "The published JAR was tested locally on Windows x64 with one GPU. See PR #96 for the earlier Linux candidate measurements."
+  ]
+}

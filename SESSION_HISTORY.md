@@ -2886,3 +2886,48 @@ git diff --check; if ($LASTEXITCODE){throw 'whitespace errors'}
 ```
 
 Windows x64 with Eclipse Adoptium 21.0.4 from both Surefire runs and Java 17 class target. The full suite passed 447 of 451 tests with four optional oneMKL skips. All four passed in the separate 42/42 profile together with the GPU and cache regressions. The external BCF fixture ran. RTX 2080, driver 621.47, CUDA runtime 12.6 and OpenCL 3.0. Release script syntax, website JS and whitespace checks passed. The full release build, packaged runtime probes, verification archive and scoped cleanup follow on the committed head. Preserve original thread settings for checkpoint reuse. Timings on synthetic data do not establish whole-cohort performance.
+
+
+## 2026-12-23T14:42:58.2549189-05:00 — Release v1.9.4.8 and verify the published downloads
+
+PR #96 merged at 347760689d73290d4b36da84b1667421f5d3ccdb. The release PR #97 merged at 6cf459abc0fc1135008d3fd797e1e7b08abeeef0, the baseline of this documentation follow-up. Annotated tag v1.9.4.8 targets 7d3cb08cf5a0e95ccffc8ebe7b93da65d0fa497a, the clean build source with the identical merged tree 2cb5fb8523c478109fc0a503fb976a1a9fde0047. Updated docs/release-1.9.4.8/verification.json, docs/updates.html and docs/RELEASE_NOTES_1.9.4.8.md. No binary changes in this follow-up.
+
+Verification commands from the separate Windows worktree (local helpers retained in the verification archive):
+```powershell
+$ErrorActionPreference='Stop'
+$ev=Join-Path $PWD '.dependencies/v1948'
+$env:TEMP=$env:TMP=Join-Path $ev 'temp'
+New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+$bcf=(Resolve-Path '../v1946/qualification/exact-jar-v1pske5b/external-bcftools.bcf').Path
+$flags=@('-o','-B','--no-transfer-progress','-Dmaven.repo.local=C:\Users\User\.m2\repository','-Deqtl.cpu.threads=4',"-Deqtl.test.bcf=$bcf","-Djava.io.tmpdir=$env:TEMP")
+$env:PATH="$env:JAVA_HOME\bin;$env:PATH"
+$env:MAVEN_ARGS=$flags -join ' '
+.\scripts\verify-release.ps1 -Platform universal *> "$ev/release.log"
+$java=Join-Path $env:JAVA_HOME 'bin/java.exe'
+$jar=(Resolve-Path target/release/universal/gpu-eqtl-1.9.4.8-universal.jar).Path
+$build=(Resolve-Path .dependencies/release-build-1.9.4.8).Path
+& $java -version *> "$ev/packaged-runtime.log"
+foreach ($backend in @('auto','opencl')){
+ & $java "-Djava.io.tmpdir=$env:TEMP" '-Deqtl.cpu.threads=4' -jar $jar --backend $backend --printbackendinfo *> "$ev/backend-$backend.log"
+ if($LASTEXITCODE){throw 'packaged backend failed'}
+ Get-Content "$ev/backend-$backend.log" | Select-String 'Device #|Compute API:|Driver:' | ForEach-Object {$_.Line}
+}
+& $java "-Djava.io.tmpdir=$env:TEMP" "-Deqtl.test.bcf=$bcf" '-Deqtl.cpu.threads=4' '-Deqtl.test.mkl=false' -cp "..\junit-platform-console-standalone-1.13.4.jar;$build\test-classes;$jar" org.junit.platform.console.ConsoleLauncher execute --disable-ansi-colors --details=summary "--scan-class-path=$build/test-classes" "--reports-dir=$ev/packaged-reports" *> "$ev/packaged.log"
+$code=$LASTEXITCODE;Get-Content "$ev/packaged.log" -Tail 16; if ($code){throw 'packaged tests failed'}
+py -3 -X utf8 -B .dependencies/v1948/qualify.py release
+if ($LASTEXITCODE){throw 'JAR verification failed'}
+py -3 -X utf8 -B -u .dependencies/v1948/compare.py
+git diff --exit-code dfb232b7fe749663c9f873e4e821b71b4186e76b 7d3cb08cf5a0e95ccffc8ebe7b93da65d0fa497a -- src test pom.xml lib
+git rev-parse 'github/master^{tree}'
+git merge-base --is-ancestor 7d3cb08cf5a0e95ccffc8ebe7b93da65d0fa497a github/master
+py -3 -X utf8 -B .dependencies/v1948/release.py workflow 6cf459abc0fc1135008d3fd797e1e7b08abeeef0
+py -3 -X utf8 -B .dependencies/v1948/release.py site
+py -3 -X utf8 -B .dependencies/v1948/release.py tag-info 7d3cb08cf5a0e95ccffc8ebe7b93da65d0fa497a
+py -3 -X utf8 -B .dependencies/v1948/release.py assets 7d3cb08cf5a0e95ccffc8ebe7b93da65d0fa497a
+py -3 -X utf8 -B .dependencies/v1948/release.py publish
+```
+
+- PR and post-merge Tests and Pages workflows passed on the recorded commits. The clean Maven wrapper build and the JUnit suite on the exact universal JAR each passed 447 of 451 tests. No failures or errors. The four optional oneMKL cases passed in the separate 42/42 profile. Surefire XML reported Eclipse Adoptium 21.0.4 amd64. The packaged runtime and probes used Temurin 21.0.4+7, OpenBLAS 0.3.34, Windows 11 x64 and NVIDIA RTX 2080 driver 621.47 with CUDA driver API 13.5, CUDA runtime 12.6 and OpenCL 3.0. The 421 Java 17 application classes matched the PR, build and JAR byte for byte. Verified nine notices, the custom JavaCSV fork, CUDA JNI bindings and five OpenBLAS platforms.
+- Eighteen paired FP64 synthetic cis and trans runs with 384 samples, 3,056 trans candidates and two trans signals retained byte-identical signal and audit output within each backend. Compared v1.9.4.7 at one thread to v1.9.4.8 at one and four. CPU and CUDA used four host workers when requested, and OpenCL stayed serial. No whole-cohort performance or additional host qualification is implied.
+- The stable release went live at 2026-12-23T19:42:16Z. Verified both authenticated draft and public downloads of the JAR (151,030,883 bytes, SHA-256 bf3e1f63a637e363a2697269ce5a90233a0b240c94b5458e6299908ac4ac8fa4), SHA256SUMS and RELEASE-MANIFEST.txt. Verified the home and Updates pages, JS and CSS after deployment. Preserve original thread settings when resuming.
+- Verified 383 archived files in .dependencies/v1948/qualification.zip and retained the three official distribution files. Checked active Java use, paths, reparse points, duplicate dependency hashes and Git tracking before removing 8,240 disposable files totaling 259,762,936 logical bytes from the isolated build, test, native scratch and staging directories. No previous run directories were reused. Next, verify the deployed receipt and remove only verified merged branches, retaining the worktrees and their files.
