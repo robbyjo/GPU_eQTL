@@ -112,6 +112,21 @@ class QRawMatrixCacheTest {
     }
 
     @Test
+    void indexedBatchAdmitsOneRecordWiderThanTheScratchLimit() throws Exception {
+        // A long ID exceeds the 1 MiB batch target without needing a huge sample matrix.
+        String[] ids = {"before", "v".repeat(1 << 20), "after"};
+        double[][] data = {{1, 2}, {3, 4}, {5, 6}};
+        var source = matrixSource(new String[]{"S1", "S2"}, ids, data);
+        try (var cache = QRawMatrixCache.openOrBuild(temporaryDirectory.resolve("wide-row"),
+                "wide-row", source, null, 3, false)) {
+            var block = cache.readRows(new int[]{0, 1, 2}, null);
+            assertArrayEquals(ids, block.rowIds());
+            for (int i = 0; i < ids.length; i++)
+                assertArrayEquals(data[i], block.values()[i], 0);
+        }
+    }
+
+    @Test
     void bulkWritesMatchLegacyBytesAcrossBlocksAndFloatingPointEdgeCases() throws Exception {
         String[] samples = {"S0", "S1", "S2", "S3"};
         String[] ids = {"variant-\u03b1", "variant-\u0000", "variant-long-REF-ALT"};
@@ -153,6 +168,84 @@ class QRawMatrixCacheTest {
                 "wide-compatible", source, aligned, 7, false)) {
             assertArrayEquals(legacyBytes("wide-compatible", samples, ids, values, aligned),
                 Files.readAllBytes(cache.path()));
+            int[] allRows = java.util.stream.IntStream.range(0, rows).toArray();
+            var indexed = cache.readRows(allRows, null);
+            assertArrayEquals(ids, indexed.rowIds());
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < columns; c++)
+                    assertEquals(values[r][aligned[c]], indexed.values()[r][c]);
+        }
+    }
+
+    @Test
+    void indexedRunsPreserveRowBoundariesAndSkipUnrequestedCorruption() throws Exception {
+        String[] samples = {"s0", "s1", "s2", "s3"};
+        String[] ids = {"a", "bb", "unused", "v-\u03b1", "e", "last"};
+        double[][] data = {{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11},
+            {12, 13, 14, 15}, {16, 17, 18, 19}, {20, 21, 22, 23}};
+        try (var cache = QRawMatrixCache.openOrBuild(temporaryDirectory.resolve("runs"),
+                "runs", matrixSource(samples, ids, data), null, 2, false)) {
+            assertArrayEquals(ids, cache.indexedRowIds());
+            int[] rows = {0, 1, 3, 4, 5};
+            // Corrupt only the skipped row. Requesting even an uncorrupted column of it must fail.
+            try (var f = new RandomAccessFile(cache.path().toFile(), "rw")) {
+                long tail = 0;
+                for (int i = 3; i < ids.length; i++)
+                    tail += 8 + ids[i].getBytes(StandardCharsets.UTF_8).length + 32;
+                f.seek(f.length() - tail - 12);
+                f.writeLong(0);
+            }
+            for (int[] cols : new int[][]{{0, 1, 2, 3}, {1, 2}, {3, 0, 2}, {}}) {
+                var block = cache.readRows(rows, cols);
+                assertEquals(0, block.rowOffset());
+                for (int i = 0; i < rows.length; i++) {
+                    assertEquals(ids[rows[i]], block.rowIds()[i]);
+                    assertEquals(cols.length, block.values()[i].length);
+                    for (int j = 0; j < cols.length; j++)
+                        assertEquals(data[rows[i]][cols[j]], block.values()[i][j]);
+                }
+            }
+            assertThrows(IOException.class, () -> cache.readRows(new int[]{1, 2, 3}, new int[]{0}));
+            assertThrows(IOException.class, () -> cache.readRows(new int[]{1, 2, 3}, new int[0]));
+            assertEquals(4, cache.indexedReadStatistics().selectionCalls());
+            assertEquals(20, cache.indexedReadStatistics().selectedRows());
+            assertEquals(20 * 32, cache.indexedReadStatistics().numericBytesRead());
+            try (var f = new RandomAccessFile(cache.path().toFile(), "rw")) {
+                f.setLength(f.length() - 1);
+            }
+            assertThrows(IOException.class, () -> cache.readRows(new int[]{3, 4, 5}, null));
+        }
+    }
+
+    @Test
+    void contiguousAndSparseReadsPreserveRawFloatingPointBits() throws Exception {
+        String[] samples = {"s0", "s1", "s2", "s3"};
+        String[] ids = {"first", "second"};
+        long[] bits = {0x8000000000000000L, 0x7ff8000000000042L, 1L, 0xfff0000000000000L};
+        try (var cache = QRawMatrixCache.openOrBuild(temporaryDirectory.resolve("bits"),
+                "bits", matrixSource(samples, ids, new double[2][4]), null, 2, false)) {
+            // The normal writer canonicalizes NaN. Build a valid legacy row with a distinct payload.
+            var payload = java.nio.ByteBuffer.allocate(32);
+            for (long value : bits) payload.putLong(value);
+            CRC32 crc = new CRC32();
+            crc.update(ids[1].getBytes(StandardCharsets.UTF_8));
+            crc.update(payload.array());
+            try (var f = new RandomAccessFile(cache.path().toFile(), "rw")) {
+                f.seek(f.length() - 36);
+                f.write(payload.array());
+                f.writeInt((int) crc.getValue());
+            }
+            for (int[] columns : new int[][]{{0, 1, 2, 3}, {1, 2}, {3, 1, 0}}) {
+                var block = cache.readRows(new int[]{1}, columns);
+                assertEquals(1, block.rowOffset());
+                try (var reader = cache.open(columns)) {
+                    var sequential = reader.readBlock(2);
+                    for (int i = 0; i < columns.length; i++) {
+                        assertEquals(bits[columns[i]], Double.doubleToRawLongBits(block.values()[0][i]));
+                        assertEquals(bits[columns[i]], Double.doubleToRawLongBits(sequential.values()[1][i]));
+                    }
+                }
+            }
         }
     }
 

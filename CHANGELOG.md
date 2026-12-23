@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Speed up pooled conditional scans by grouping adjacent indexed reads and reusing packed buffers within each scan. Existing raw cache files remain compatible.
+- Allow `--threads N` to parallelize independent host rows on CUDA as well as CPU. Keep the original thread settings when resuming checkpoints. See [conditional scan settings](docs/CONDITIONAL_CIS.md).
+
 ## [1.9.4.7](https://github.com/robbyjo/GPU_eQTL/releases/tag/v1.9.4.7) — 2026-12-21
 
 - Correct the rank of cancelling burdens in conditional SKAT and restrict local-pattern donors and fallback means to the samples observed for each trait. Use fresh outputs and checkpoints for both affected modes.

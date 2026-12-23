@@ -67,6 +67,14 @@ class QPooledRotationTest {
                         .map(i -> n - 1 - i).toArray();
                     var geometry = model.geometry(mask);
                     double[][] input = input(33, mask.length), actual = geometry.rotateRows(input);
+                    try (var workers = QConditionalRowWorkers.open(3, null)) {
+                        var owned=Arrays.stream(input).map(double[]::clone).toArray(double[][]::new);
+                        assertSame(owned, geometry.rotateOwnedRows(owned, workers));
+                        for(int row=0; row<owned.length; row++)
+                            for(int col=0; col<mask.length; col++)
+                                assertEquals(Double.doubleToRawLongBits(actual[row][col]),
+                                        Double.doubleToRawLongBits(owned[row][col]));
+                    }
                     for (int row = 0; row < input.length; row++) {
                         double[] expected = geometry.rotate(input[row]);
                         assertArrayEquals(expected, actual[row], 2e-12, engine + " missing=" + missing);

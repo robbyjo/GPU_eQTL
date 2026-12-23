@@ -228,9 +228,10 @@ final class QPooledConditionalRunner {
     }
     private static int[] marginalHits(Locus locus,QPooledPedigreeModel.Fit fit,GpuContextPool pool,double cutoff)throws Exception {
         var hits=java.util.stream.IntStream.builder();
+        var tiles = new QPooledScoreRunner.ProductTiles(fit,pool,locus.workers());
         for (int first=0;first<locus.size();first+=locus.blockRows()) {
             double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));
-            double[][] products=QPooledScoreRunner.products(g,fit,pool);
+            double[][] products=tiles.products(g);
             var scores=scoreRows(locus,g,products,fit,j -> true);
             for (int j=0;j<g.length;j++) {
                 var a=scores.apply(j);
@@ -347,8 +348,9 @@ final class QPooledConditionalRunner {
             Comparator<Hit> best=Comparator.comparingDouble((Hit h)->h.association.log10P()).thenComparing(h->locus.id(h.row));
             Comparator<Branch> ranked=(a,b)->best.compare(a.hit,b.hit);
             PriorityQueue<Branch> alternatives=new PriorityQueue<>(513,ranked.reversed());double remaining=0;boolean exhausted=true;
+            var tiles = new QPooledScoreRunner.ProductTiles(joint,pool,locus.workers());
             for(int first=0;first<locus.size();first+=locus.blockRows()) {
-                double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));double[][] products=QPooledScoreRunner.products(g,joint,pool);
+                double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));double[][] products=tiles.products(g);
                 int offset=first;
                 var scores=scoreRows(locus,g,products,joint,j -> !selected.contains(offset+j));
                 for(int j=0;j<g.length;j++) {
@@ -514,8 +516,9 @@ final class QPooledConditionalRunner {
     }
     private static Hit scan(Locus locus,List<Integer> selected,QPooledPedigreeModel.Fit fit,GpuContextPool pool,Set<Integer> excluded)throws Exception {
         Hit best=null;
+        var tiles = new QPooledScoreRunner.ProductTiles(fit,pool,locus.workers());
         for(int first=0;first<locus.size();first+=locus.blockRows()) {
-            double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));double[][] products=QPooledScoreRunner.products(g,fit,pool);
+            double[][] g=locus.rotated(first,Math.min(locus.blockRows(),locus.size()-first));double[][] products=tiles.products(g);
             int offset=first;
             var scores=scoreRows(locus,g,products,fit,j -> !selected.contains(offset+j) && !excluded.contains(offset+j));
             for(int j=0;j<g.length;j++) {
@@ -570,11 +573,11 @@ final class QPooledConditionalRunner {
         public int size(){return rows.length;}public String id(int i){return ids[rows[i]];}
         public int blockRows(){return block;}
         public QConditionalRowWorkers workers(){return workers;}
-        public double[] raw(int i)throws Exception{return prepare(source.readRows(new int[]{rows[i]},mask).values()[0],policy);}
+        public double[] raw(int i)throws Exception{return prepareOwned(source.readRows(new int[]{rows[i]},mask).values()[0],policy);}
         public double[][] raw(int[] indices)throws Exception {
             int[] selected=Arrays.stream(indices).map(j->rows[j]).toArray();
             double[][] values=source.readRows(selected,mask).values();
-            for (int j=0;j<values.length;j++) values[j]=prepare(values[j],policy);
+            for (int j=0;j<values.length;j++) prepareOwned(values[j],policy);
             return values;
         }
         public double[][] rotated(int first, int count) throws Exception {
@@ -588,17 +591,30 @@ final class QPooledConditionalRunner {
         }
         private double[][] load(int first,int count)throws Exception {
             double[][] values=source.readRows(Arrays.copyOfRange(rows,first,first+count),mask).values();
-            workers.forEach(values.length, j -> values[j]=prepare(values[j],policy));
-            return geometry.rotateRows(values,workers);
+            // readRows returns private arrays. Only publish them to the cache once rotation completes.
+            workers.forEach(values.length, j -> prepareOwned(values[j],policy));
+            return geometry.rotateOwnedRows(values,workers);
         }
     }
     private static double[] prepare(double[] original,QMissingValuePolicy policy) {
-        double[] g=original.clone();double sum=0;int called=0;
+        return prepareOwned(original.clone(),policy);
+    }
+    private static double[] prepareOwned(double[] g,QMissingValuePolicy policy) {
+        double sum=0;int called=0;
         for(double v:g){if(Double.isInfinite(v))throw new IllegalArgumentException("Infinite conditional genotype");if(!QMissingnessScan.isMissing(v)){sum+=v;called++;}}
         if(called<g.length&&policy==QMissingValuePolicy.ERROR)throw new IllegalArgumentException("Missing conditional genotype");
         double fill=policy==QMissingValuePolicy.ZERO||called==0?0:sum/called;
-        for(int i=0;i<g.length;i++)if(QMissingnessScan.isMissing(g[i]))g[i]=fill;
-        double mean=0;for(double v:g)mean+=v;mean/=g.length;for(int i=0;i<g.length;i++)g[i]-=mean;return g;
+        // On a complete row the first pass already accumulated the identical ordered sum.
+        if(called<g.length) {
+            sum=0;
+            for(int i=0;i<g.length;i++) {
+                if(QMissingnessScan.isMissing(g[i]))g[i]=fill;
+                sum+=g[i];
+            }
+        }
+        double mean=sum/g.length;
+        for(int i=0;i<g.length;i++)g[i]-=mean;
+        return g;
     }
     private static int[] observedMask(double[] y){for(double v:y)if(Double.isInfinite(v))throw new IllegalArgumentException("Infinite conditional trait");return java.util.stream.IntStream.range(0,y.length).filter(i->!QMissingnessScan.isMissing(y[i])).toArray();}
     static Set<String> readRequested(String filename)throws IOException {

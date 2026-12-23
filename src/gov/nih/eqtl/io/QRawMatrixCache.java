@@ -36,6 +36,7 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
     private static final int VERSION = 1;
     private static final int INDEX_MAGIC = 0x51524958; // QRIX
     private static final int INDEX_VERSION = 2;
+    private static final int MAX_STRING_BYTES = 16 * 1024 * 1024;
 
     private final Path path;
     private final String signature;
@@ -49,7 +50,11 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
     public record IndexedReadStatistics(long selectionCalls, long selectedRows,
         long numericBytesRead, long indexedRows, boolean persistentIndexReused) { }
 
-    private record RowIndex(String[] ids, long[] offsets) { }
+    private record RowIndex(String[] ids, long[] offsets) {
+        long end(int row, long fileSize) {
+            return row + 1 < offsets.length ? offsets[row + 1] : fileSize;
+        }
+    }
 
     public static QRawMatrixCache openOrBuild(Path cacheDirectory, String signature,
         QMatrixRowSource source, int[] columnOrder, int rowsPerBlock, boolean rebuild)
@@ -158,10 +163,12 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
             throw new IllegalArgumentException("Requested raw-cache row IDs are required");
         int[] selected = validateColumns(columnOrder);
         RowIndex index = rowIndex();
+        boolean contiguous = contiguousColumns(selected);
         ArrayList<String> ids = new ArrayList<>();
         ArrayList<double[]> values = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         byte[] numericBytes = new byte[Math.multiplyExact(metadata.columnCount(), Double.BYTES)];
+        ByteBuffer numeric = ByteBuffer.wrap(numericBytes);
         try (RandomAccessFile input = new RandomAccessFile(path.toFile(), "r")) {
             long nextOffset = -1;
             for (int row = 0; row < index.ids().length; row++) {
@@ -181,10 +188,8 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
                 checksum.update(idBytes);
                 input.readFully(numericBytes);
                 checksum.update(numericBytes);
-                ByteBuffer numeric = ByteBuffer.wrap(numericBytes);
                 double[] selectedValues = new double[selected.length];
-                for (int output = 0; output < selected.length; output++)
-                    selectedValues[output] = numeric.getDouble(selected[output] * Double.BYTES);
+                decodeColumns(numeric, 0, selected, contiguous, selectedValues);
                 int expected = input.readInt();
                 if ((int) checksum.getValue() != expected)
                     throw new IOException("Aligned raw cache checksum failure at row " + row
@@ -215,24 +220,84 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
 
     /** Direct source-ordered row selection; avoids scanning all variant IDs for each cis trait. */
     public Block readRows(int[] rows, int[] columnOrder) throws IOException {
-        int[] selected=validateColumns(columnOrder);RowIndex index=rowIndex();
-        String[] ids=new String[rows.length];double[][] values=new double[rows.length][selected.length];
-        byte[] numericBytes=new byte[Math.multiplyExact(metadata.columnCount(),Double.BYTES)];
-        try(RandomAccessFile input=new RandomAccessFile(path.toFile(),"r")) {
-            int previous=-1;
-            for(int a=0;a<rows.length;a++) {
-                int row=rows[a];if(row<=previous||row>=index.ids().length)throw new IllegalArgumentException("Raw row indexes must be unique, increasing and in range");previous=row;
-                input.seek(index.offsets()[row]);byte[] idBytes=readBytes(input);ids[a]=new String(idBytes,StandardCharsets.UTF_8);
-                if(!ids[a].equals(index.ids()[row]))throw new IOException("Raw row index identity changed");
-                CRC32 checksum=new CRC32();checksum.update(idBytes);input.readFully(numericBytes);checksum.update(numericBytes);
-                if(input.readInt()!=(int)checksum.getValue())throw new IOException("Raw row checksum failure: "+ids[a]);
-                ByteBuffer numeric=ByteBuffer.wrap(numericBytes);
-                for(int j=0;j<selected.length;j++)values[a][j]=Double.longBitsToDouble(numeric.getLong(selected[j]*Double.BYTES));
+        int[] selected = validateColumns(columnOrder);
+        boolean contiguous = contiguousColumns(selected);
+        RowIndex index = rowIndex();
+        int numericBytes = Math.multiplyExact(metadata.columnCount(), Double.BYTES);
+        String[] ids = new String[rows.length];
+        double[][] values = new double[rows.length][selected.length];
+        try (RandomAccessFile input = new RandomAccessFile(path.toFile(), "r")) {
+            long fileSize = input.length();
+            long total = 0, widest = 0;
+            int previous = -1;
+            for (int row : rows) {
+                if (row <= previous || row >= index.ids().length)
+                    throw new IllegalArgumentException("Raw row indexes must be unique, increasing and in range");
+                previous = row;
+                long bytes = index.end(row, fileSize) - index.offsets()[row];
+                long fixed = numericBytes + 2L * Integer.BYTES;
+                if (bytes < fixed || bytes > fixed + MAX_STRING_BYTES || bytes > Integer.MAX_VALUE)
+                    throw new IOException("Invalid aligned raw row length at row " + row);
+                total = Math.addExact(total, bytes);
+                widest = Math.max(widest, bytes);
+            }
+
+            // Group adjacent records only. Bound scratch space to 1 MiB or one wide record.
+            byte[] bytes = new byte[Math.toIntExact(Math.max(widest, Math.min(total, 1 << 20)))];
+            ByteBuffer data = ByteBuffer.wrap(bytes);
+            CRC32 checksum = new CRC32();
+            long nextOffset = -1;
+            for (int first = 0; first < rows.length;) {
+                long start = index.offsets()[rows[first]];
+                int limit = first + 1;
+                while (limit < rows.length && rows[limit] == rows[limit - 1] + 1
+                        && index.end(rows[limit], fileSize) - start <= bytes.length)
+                    limit++;
+                if (start != nextOffset) input.seek(start);
+                nextOffset = index.end(rows[limit - 1], fileSize);
+                input.readFully(bytes, 0, Math.toIntExact(nextOffset - start));
+                for (int a = first; a < limit; a++) {
+                    int row = rows[a];
+                    int offset = Math.toIntExact(index.offsets()[row] - start);
+                    int end = Math.toIntExact(index.end(row, fileSize) - start);
+                    int idLength = data.getInt(offset);
+                    if (idLength != end - offset - numericBytes - 2 * Integer.BYTES)
+                        throw new IOException("Raw row length changed at row " + row);
+                    int idStart = offset + Integer.BYTES;
+                    ids[a] = new String(bytes, idStart, idLength, StandardCharsets.UTF_8);
+                    if (!ids[a].equals(index.ids()[row]))
+                        throw new IOException("Raw row index identity changed");
+                    checksum.reset();
+                    checksum.update(bytes, idStart, idLength + numericBytes);
+                    if (data.getInt(end - Integer.BYTES) != (int) checksum.getValue())
+                        throw new IOException("Raw row checksum failure: " + ids[a]);
+                    decodeColumns(data, idStart + idLength, selected, contiguous, values[a]);
+                }
+                first = limit;
             }
         }
-        indexedSelectionCalls.incrementAndGet();indexedRowsRead.addAndGet(rows.length);
-        indexedNumericBytesRead.addAndGet(Math.multiplyExact((long)rows.length,Math.multiplyExact((long)metadata.columnCount(),Double.BYTES)));
-        return new Block(rows.length==0?0:rows[0],ids,values);
+        indexedSelectionCalls.incrementAndGet();
+        indexedRowsRead.addAndGet(rows.length);
+        indexedNumericBytesRead.addAndGet(Math.multiplyExact((long) rows.length, numericBytes));
+        return new Block(rows.length == 0 ? 0 : rows[0], ids, values);
+    }
+
+    private static boolean contiguousColumns(int[] columns) {
+        for (int i = 1; i < columns.length; i++)
+            if (columns[i] != columns[i - 1] + 1) return false;
+        return columns.length > 0;
+    }
+
+    private static void decodeColumns(ByteBuffer data, int offset, int[] columns,
+            boolean contiguous, double[] values) {
+        if (contiguous) {
+            // The version-1 payload is big-endian, including signed zero and NaN bits.
+            data.slice(offset + columns[0] * Double.BYTES, values.length * Double.BYTES)
+                .asDoubleBuffer().get(values);
+        } else {
+            for (int i = 0; i < columns.length; i++)
+                values[i] = data.getDouble(offset + columns[i] * Double.BYTES);
+        }
     }
 
     private int[] validateColumns(int[] columnOrder) {
@@ -388,12 +453,16 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
         private final DataInputStream input;
         private final int[] selectedColumns;
         private final byte[] numericBytes;
+        private final ByteBuffer numeric;
+        private final boolean contiguous;
         private long rowsRead;
         private boolean closed;
 
         Reader(int[] selectedColumns) throws IOException {
             this.selectedColumns = selectedColumns;
             numericBytes = new byte[Math.multiplyExact(metadata.columnCount(), Double.BYTES)];
+            numeric = ByteBuffer.wrap(numericBytes);
+            contiguous = contiguousColumns(selectedColumns);
             input = openInput(path);
             try {
                 validateHeader(input);
@@ -426,9 +495,7 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
                     checksum.update(idBytes);
                     input.readFully(numericBytes);
                     checksum.update(numericBytes);
-                    ByteBuffer numeric = ByteBuffer.wrap(numericBytes);
-                    for (int output = 0; output < selectedColumns.length; output++)
-                        values[row][output] = numeric.getDouble(selectedColumns[output] * Double.BYTES);
+                    decodeColumns(numeric, 0, selectedColumns, contiguous, values[row]);
                     int expected = input.readInt();
                     if ((int) checksum.getValue() != expected)
                         throw new IOException("Aligned raw cache checksum failure at row "
@@ -531,7 +598,7 @@ public final class QRawMatrixCache implements QMatrixRowSource, AutoCloseable {
 
     private static byte[] readBytes(DataInput input) throws IOException {
         int length = input.readInt();
-        if (length < 0 || length > 16 * 1024 * 1024)
+        if (length < 0 || length > MAX_STRING_BYTES)
             throw new IOException("Invalid aligned raw cache string length " + length);
         byte[] value = new byte[length];
         input.readFully(value);
